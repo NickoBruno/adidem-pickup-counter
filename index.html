@@ -13,7 +13,12 @@ input { font: 22px Helvetica, Arial, sans-serif; width: 100%; box-sizing: border
 #msg { margin: 16px 0 0; min-height: 1.5em; font-size: 17px; }
 #card { margin: 18px 0 0; border: 1px solid #DCDCDC; border-radius: 3px; padding: 16px; display: none; }
 #card .num { font-size: 28px; font-weight: 600; margin: 0 0 6px; }
-#card ul { margin: 6px 0 10px; padding-left: 18px; color: #333; }
+#card .who { margin: 0 0 12px; padding: 10px 12px; background: #F4F4F4; border-radius: 3px; }
+#card .who .nm { font-size: 22px; font-weight: 600; }
+#card .meta { color: #666; font-size: 14px; margin: 0 0 10px; }
+#card .it { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; }
+#card .it img, #card .it .ph { width: 56px; height: 56px; object-fit: cover; border-radius: 3px; background: #EAEAEA; flex: none; }
+#card .items { margin: 6px 0 12px; }
 #card .step { font-size: 18px; font-weight: 500; }
 .big { font-size: 24px; font-weight: 600; }
 .small { font-size: 14px; color: #666; }
@@ -51,9 +56,23 @@ a { color: #000; }
       .then(function (res) { if (res && res.errors && res.errors.length) throw new Error(res.errors[0].message); return res.data; });
   }
   var FIND = 'query($q: String!) { orders(first: 3, query: $q, sortKey: CREATED_AT, reverse: true) { nodes { id name legacyResourceId ' +
-    'lineItems(first: 50) { nodes { title variantTitle quantity variant { metafield(namespace: "custom", key: "bin") { value } } } } ' +
+    'createdAt displayFinancialStatus note totalPriceSet { shopMoney { amount currencyCode } } ' +
+    'lineItems(first: 50) { nodes { title variantTitle quantity image { url(transform: {maxWidth: 120}) } variant { metafield(namespace: "custom", key: "bin") { value } } } } ' +
     'fulfillmentOrders(first: 10) { nodes { id status deliveryMethod { methodType } fulfillmentHolds { reasonNotes } } } } } }';
   var PICKED_UP = 'mutation($fo: [FulfillmentOrderLineItemsInput!]!) { fulfillmentCreate(fulfillment: {lineItemsByFulfillmentOrder: $fo, notifyCustomer: false}) { fulfillment { id status } userErrors { message } } }';
+
+  // Customer details come in a second query: if Shopify hasn't granted the app customer data, the order still loads.
+  var CUST = 'query($id: ID!) { order(id: $id) { customer { displayName email phone numberOfOrders } shippingAddress { name phone } billingAddress { name } } }';
+  function loadCustomer(o) {
+    gql(CUST, {id: o.id}).then(function (data) {
+      var r = (data && data.order) || {}, c = r.customer || {};
+      o.cust = {
+        name: c.displayName || (r.shippingAddress && r.shippingAddress.name) || (r.billingAddress && r.billingAddress.name) || '',
+        email: c.email || '', phone: c.phone || (r.shippingAddress && r.shippingAddress.phone) || '', orders: c.numberOfOrders
+      };
+    }, function (e) { o.custErr = (e && e.message) || String(e); })
+      .then(function () { if (o._step != null && card.getAttribute('data-o') === o.id) show(o, o._step); });
+  }
 
   function clearOrder() { cur = null; card.style.display = 'none'; card.innerHTML = ''; }
   function nextCustomer(after) {
@@ -62,12 +81,34 @@ a { color: #000; }
   }
   function link(o) { return '<a href="shopify://admin/orders/' + esc(o.legacyResourceId) + '" target="_top">Open order</a>'; }
 
+  function money(m) { return m ? Number(m.amount).toLocaleString('en-CA', {style: 'currency', currency: m.currencyCode || 'CAD'}) : ''; }
   function show(o, step) {
+    o._step = step;
+    var who;
+    if (o.cust) {
+      var bits = [o.cust.email, o.cust.phone].filter(Boolean).map(esc).join(' \u00b7 ');
+      var n = Number(o.cust.orders);
+      who = '<div class="who"><div class="nm">' + esc(o.cust.name || 'No name on the order') + '</div>' +
+        (bits ? '<div>' + bits + '</div>' : '') +
+        (n ? '<div class="small">' + (n === 1 ? 'First order' : n + ' orders with Adidem') + '</div>' : '') + '</div>';
+    } else if (o.custErr) {
+      who = '<div class="who small">Customer details aren\'t available to this app yet (Shopify customer-data permission).</div>';
+    } else {
+      who = '<div class="who small">Loading customer...</div>';
+    }
+    var d = o.createdAt ? new Date(o.createdAt).toLocaleDateString('en-CA', {month: 'short', day: 'numeric'}) : '';
+    var paid = String(o.displayFinancialStatus || '').toLowerCase().replace(/_/g, ' ');
+    var meta = [d && 'Ordered ' + d, o.totalPriceSet && money(o.totalPriceSet.shopMoney), paid].filter(Boolean).map(esc).join(' \u00b7 ');
     var items = (o.lineItems && o.lineItems.nodes || []).map(function (li) {
       var bin = li.variant && li.variant.metafield && li.variant.metafield.value;
-      return '<li>' + esc(li.title) + (li.variantTitle ? ' \u00b7 ' + esc(li.variantTitle) : '') + ' \u00d7 ' + esc(li.quantity) + (bin ? ' \u00b7 Bin ' + esc(bin) : '') + '</li>';
+      var img = li.image && li.image.url ? '<img src="' + esc(li.image.url) + '" alt="">' : '<span class="ph"></span>';
+      return '<div class="it">' + img + '<div>' + esc(li.title) + (li.variantTitle ? ' \u00b7 ' + esc(li.variantTitle) : '') +
+        ' <b>\u00d7 ' + esc(li.quantity) + '</b>' + (bin ? '<div class="small">Bin ' + esc(bin) + '</div>' : '') + '</div></div>';
     }).join('');
-    card.innerHTML = '<div class="num">' + esc(o.name) + '</div><ul>' + items + '</ul><div class="step">' + step + '</div><p class="small">' + link(o) + '</p>';
+    var note = o.note ? '<p class="small">Note: ' + esc(o.note) + '</p>' : '';
+    card.setAttribute('data-o', o.id);
+    card.innerHTML = '<div class="num">' + esc(o.name) + '</div><p class="meta">' + meta + '</p>' + who +
+      '<div class="items">' + items + '</div>' + note + '<div class="step">' + step + '</div><p class="small">' + link(o) + '</p>';
     card.style.display = 'block';
   }
 
@@ -79,6 +120,7 @@ a { color: #000; }
       if (!list.length) { say('No order found for ' + what + '. Check the email is for Adidem, or search the customer\'s name in Orders.', 'bad'); return; }
       if (list.length > 1) { say('More than one order matches ' + what + '. Open it from Orders.', 'bad'); return; }
       var o = list[0];
+      loadCustomer(o);
       var fos = (o.fulfillmentOrders && o.fulfillmentOrders.nodes || []).filter(function (fo) {
         return fo.status !== 'CLOSED' && fo.status !== 'CANCELLED' && fo.deliveryMethod && fo.deliveryMethod.methodType === 'PICK_UP';
       });
