@@ -92,7 +92,7 @@ a { color: #000; }
         (bits ? '<div>' + bits + '</div>' : '') +
         (n ? '<div class="small">' + (n === 1 ? 'First order' : n + ' orders with Adidem') + '</div>' : '') + '</div>';
     } else if (o.custErr) {
-      who = '<div class="who small">Customer details aren\'t available to this app yet (Shopify customer-data permission).</div>';
+      who = '<div class="who small">Customer details aren\'t available to this app yet (Shopify customer-data permission).<br>Shopify said: ' + esc(String(o.custErr).slice(0, 160)) + '</div>';
     } else {
       who = '<div class="who small">Loading customer...</div>';
     }
