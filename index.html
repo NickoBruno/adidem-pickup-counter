@@ -62,14 +62,12 @@ a { color: #000; }
   var PICKED_UP = 'mutation($fo: [FulfillmentOrderLineItemsInput!]!) { fulfillmentCreate(fulfillment: {lineItemsByFulfillmentOrder: $fo, notifyCustomer: false}) { fulfillment { id status } userErrors { message } } }';
 
   // Customer details come in a second query: if Shopify hasn't granted the app customer data, the order still loads.
-  var CUST = 'query($id: ID!) { order(id: $id) { customer { displayName email phone numberOfOrders } shippingAddress { name phone } billingAddress { name } } }';
+  // Read from the order itself (email, phone, billing/shipping name): read_orders is enough, no read_customers scope needed.
+  var CUST = 'query($id: ID!) { order(id: $id) { email phone shippingAddress { name phone } billingAddress { name phone } } }';
   function loadCustomer(o) {
     gql(CUST, {id: o.id}).then(function (data) {
-      var r = (data && data.order) || {}, c = r.customer || {};
-      o.cust = {
-        name: c.displayName || (r.shippingAddress && r.shippingAddress.name) || (r.billingAddress && r.billingAddress.name) || '',
-        email: c.email || '', phone: c.phone || (r.shippingAddress && r.shippingAddress.phone) || '', orders: c.numberOfOrders
-      };
+      var r = (data && data.order) || {}, b = r.billingAddress || {}, sh = r.shippingAddress || {};
+      o.cust = {name: b.name || sh.name || '', email: r.email || '', phone: r.phone || b.phone || sh.phone || ''};
     }, function (e) { o.custErr = (e && e.message) || String(e); })
       .then(function () { if (o._step != null && card.getAttribute('data-o') === o.id) show(o, o._step); });
   }
