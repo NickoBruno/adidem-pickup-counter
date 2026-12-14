@@ -11,62 +11,124 @@ h1 { font-size: 22px; font-weight: 500; margin: 0 0 4px; }
 .sub { color: #666; margin: 0 0 20px; }
 input { font: 22px Helvetica, Arial, sans-serif; width: 100%; box-sizing: border-box; padding: 16px; border: 2px solid #000; border-radius: 3px; outline: none; }
 #msg { margin: 16px 0 0; min-height: 1.5em; font-size: 17px; }
+#card { margin: 18px 0 0; border: 1px solid #DCDCDC; border-radius: 3px; padding: 16px; display: none; }
+#card .num { font-size: 28px; font-weight: 600; margin: 0 0 6px; }
+#card ul { margin: 6px 0 10px; padding-left: 18px; color: #333; }
+#card .step { font-size: 18px; font-weight: 500; }
+.big { font-size: 24px; font-weight: 600; }
+.small { font-size: 14px; color: #666; }
 .bad { color: #b00020; } .ok { color: #0a7a2f; }
 a { color: #000; }
 </style></head>
 <body>
 <!-- Adidem Pick-up counter (Nicko, 14 Dec 2026). The Adidem bins app's home page in Shopify admin (Apps -> Adidem bins).
-     Leave it open at the counter: scan the customer's phone (pu-xxxxxxxx, the code in the Ready for pickup email) and their
-     order opens by itself. A bag label or an order number (15570 / #15570) also works.
-     The card on the order (Pick & pack) tags every pick-up order with its pu- code; this page looks the tag up through
-     App Bridge direct API access (read only) and opens the order. No keys or customer data in this file.
+     Leave it open at the counter. Two scans, no clicks (Nicko, 14 Dec):
+       1. the customer's phone (pu-xxxxxxxx, the code in the Ready for pickup email): their order shows here;
+       2. the bag label (the order number): right bag -> marked picked up (fulfillmentCreate on the open PICK_UP
+          fulfillment orders, notifyCustomer false, same as the Pick & pack card); wrong bag -> red, nothing marked.
+     Then it resets for the next customer. An order number (typed, or the bag scanned first) also loads the order.
+     The Pick & pack card tags every pick-up order with its pu- code; this page looks the tag up through App Bridge
+     direct API access (as the signed-in staff member). No keys or customer data in this file.
      Source of truth: onlymoeen/Adidem-OS shopify-app/pickup-counter/index.html; hosted on GitHub Pages (NickoBruno/adidem-pickup-counter). -->
 <h1>Pick-up counter</h1>
-<p class="sub">Scan the customer's barcode. Their order opens by itself.</p>
+<p class="sub">1. Scan the customer's barcode. 2. Scan the bag. Done.</p>
 <input id="scan" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Scan here" autofocus>
 <p id="msg"></p>
+<div id="card"></div>
 <script>
 (function () {
-  var box = document.getElementById('scan'), msg = document.getElementById('msg'), timer = null, busy = false;
+  var box = document.getElementById('scan'), msg = document.getElementById('msg'), card = document.getElementById('card');
+  var timer = null, busy = false, cur = null, resetTimer = null;
+  var esc = function (t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]; }); };
   var say = function (t, cls) { msg.className = cls || ''; msg.textContent = t; };
-  var inAdmin = typeof window.shopify !== 'undefined';
-  if (!inAdmin) say('Open this from Shopify admin: Apps -> Adidem bins.', 'bad');
-  // Keep the cursor in the box, so a scan always lands here.
+  if (typeof window.shopify === 'undefined') say('Open this from Shopify admin: Apps -> Adidem bins.', 'bad');
+  // Keep the cursor in the box, so every scan lands here.
   setInterval(function () { if (document.activeElement !== box) box.focus(); }, 800);
 
   function gql(query, variables) {
     return fetch('shopify:admin/api/graphql.json', {method: 'POST', body: JSON.stringify({query: query, variables: variables})})
-      .then(function (r) { return r.json(); });
+      .then(function (r) { return r.json(); })
+      .then(function (res) { if (res && res.errors && res.errors.length) throw new Error(res.errors[0].message); return res.data; });
   }
-  var Q = 'query($q: String!) { orders(first: 3, query: $q, sortKey: CREATED_AT, reverse: true) { nodes { name legacyResourceId } } }';
+  var FIND = 'query($q: String!) { orders(first: 3, query: $q, sortKey: CREATED_AT, reverse: true) { nodes { id name legacyResourceId ' +
+    'lineItems(first: 50) { nodes { title variantTitle quantity variant { metafield(namespace: "custom", key: "bin") { value } } } } ' +
+    'fulfillmentOrders(first: 10) { nodes { id status deliveryMethod { methodType } fulfillmentHolds { reasonNotes } } } } } }';
+  var PICKED_UP = 'mutation($fo: [FulfillmentOrderLineItemsInput!]!) { fulfillmentCreate(fulfillment: {lineItemsByFulfillmentOrder: $fo, notifyCustomer: false}) { fulfillment { id status } userErrors { message } } }';
 
-  function lookup(raw) {
-    var v = String(raw || '').trim();
-    box.value = '';
-    if (!v || busy) return;
-    var q, what;
-    if (/^pu-[0-9a-f]{8}$/i.test(v)) { q = 'tag:"' + v.toLowerCase() + '"'; what = 'customer code ' + v.toLowerCase(); }
-    else if (/^#?\d{3,8}$/.test(v)) { q = 'name:"#' + v.replace('#', '') + '"'; what = 'order #' + v.replace('#', ''); }
-    else { say('That isn\'t a pick-up code (' + v.slice(0, 30) + '). Scan the barcode in the customer\'s email.', 'bad'); return; }
-    busy = true; say('Looking up ' + what + '...');
-    gql(Q, {q: q}).then(function (res) {
+  function clearOrder() { cur = null; card.style.display = 'none'; card.innerHTML = ''; }
+  function nextCustomer(after) {
+    clearTimeout(resetTimer);
+    resetTimer = setTimeout(function () { clearOrder(); say(''); }, after);
+  }
+  function link(o) { return '<a href="shopify://admin/orders/' + esc(o.legacyResourceId) + '" target="_top">Open order</a>'; }
+
+  function show(o, step) {
+    var items = (o.lineItems && o.lineItems.nodes || []).map(function (li) {
+      var bin = li.variant && li.variant.metafield && li.variant.metafield.value;
+      return '<li>' + esc(li.title) + (li.variantTitle ? ' \u00b7 ' + esc(li.variantTitle) : '') + ' \u00d7 ' + esc(li.quantity) + (bin ? ' \u00b7 Bin ' + esc(bin) : '') + '</li>';
+    }).join('');
+    card.innerHTML = '<div class="num">' + esc(o.name) + '</div><ul>' + items + '</ul><div class="step">' + step + '</div><p class="small">' + link(o) + '</p>';
+    card.style.display = 'block';
+  }
+
+  function load(q, what) {
+    busy = true; clearTimeout(resetTimer); clearOrder(); say('Looking up ' + what + '...');
+    gql(FIND, {q: q}).then(function (data) {
       busy = false;
-      var list = (res && res.data && res.data.orders && res.data.orders.nodes) || [];
-      if (res && res.errors) { say('Shopify said: ' + (res.errors[0] && res.errors[0].message), 'bad'); return; }
-      if (!list.length) { say('No order found for ' + what + '. Check the email is for this store, or search the customer\'s name in Orders.', 'bad'); return; }
-      if (list.length > 1) {
-        msg.className = ''; msg.textContent = 'More than one order matches. Pick one: ';
-        list.forEach(function (o) { var a = document.createElement('a'); a.href = 'shopify://admin/orders/' + o.legacyResourceId; a.target = '_top'; a.textContent = o.name + ' '; msg.appendChild(a); });
-        return;
-      }
-      say('Opening ' + list[0].name + '...', 'ok');
-      open('shopify://admin/orders/' + list[0].legacyResourceId, '_top');
+      var list = (data && data.orders && data.orders.nodes) || [];
+      if (!list.length) { say('No order found for ' + what + '. Check the email is for Adidem, or search the customer\'s name in Orders.', 'bad'); return; }
+      if (list.length > 1) { say('More than one order matches ' + what + '. Open it from Orders.', 'bad'); return; }
+      var o = list[0];
+      var fos = (o.fulfillmentOrders && o.fulfillmentOrders.nodes || []).filter(function (fo) {
+        return fo.status !== 'CLOSED' && fo.status !== 'CANCELLED' && fo.deliveryMethod && fo.deliveryMethod.methodType === 'PICK_UP';
+      });
+      if (!fos.length) { say(''); show(o, '<span class="bad">Nothing waiting for pick-up on this order (already picked up, or it ships).</span>'); return; }
+      var held = fos.some(function (fo) { return (fo.fulfillmentHolds || []).some(function (h) { return /scan to pack/i.test(h.reasonNotes || ''); }); });
+      if (held) { say(''); show(o, '<span class="bad">Not packed yet. Pack it first (Open order), then hand it over.</span>'); return; }
+      cur = {order: o, num: String(o.name || '').replace(/[^0-9A-Za-z-]/g, '').toLowerCase(), fos: fos.map(function (fo) { return fo.id; })};
+      say('');
+      show(o, '\u2192 Now scan the bag.');
+      nextCustomer(5 * 60 * 1000);   // forget it after 5 minutes without the bag scan
     }, function (e) { busy = false; say('Couldn\'t reach Shopify (' + ((e && e.message) || e) + '). Reload this page.', 'bad'); });
   }
 
-  // Scanners may or may not press Enter: Enter looks up at once, otherwise a pause of 300 ms after typing does.
-  box.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(timer); lookup(box.value); } });
-  box.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(function () { lookup(box.value); }, 300); });
+  function handOver() {
+    busy = true; var o = cur.order;
+    show(o, 'Right bag. Marking it picked up...');
+    gql(PICKED_UP, {fo: cur.fos.map(function (id) { return {fulfillmentOrderId: id}; })}).then(function (data) {
+      busy = false;
+      var err = data && data.fulfillmentCreate && data.fulfillmentCreate.userErrors && data.fulfillmentCreate.userErrors[0];
+      if (err) throw new Error(err.message);
+      cur = null;
+      show(o, '<span class="ok big">Picked up \u2713 Hand the bag over.</span>');
+      say('Ready for the next customer.', 'ok');
+      nextCustomer(8000);
+    }).catch(function (e) {
+      busy = false;
+      show(o, '<span class="bad">Right bag, but Shopify didn\'t mark it: ' + esc((e && e.message) || e) + '. Open the order and use Mark as picked up.</span>');
+    });
+  }
+
+  function take(raw) {
+    var v = String(raw || '').trim();
+    box.value = '';
+    if (!v || busy) return;
+    var low = v.toLowerCase().replace(/^#/, '');
+    if (/^pu-[0-9a-f]{8}$/.test(low)) return load('tag:"' + low + '"', 'customer code ' + low);
+    if (/^[0-9]{3,8}$/.test(low)) {
+      if (cur) {
+        if (low === cur.num) return handOver();
+        show(cur.order, '<span class="bad">Wrong bag: that\'s #' + esc(low) + '\'s bag, not ' + esc(cur.order.name) + '. Nothing was marked.</span><br>\u2192 Scan the right bag.');
+        return;
+      }
+      return load('name:"#' + low + '"', 'order #' + low);
+    }
+    say('That isn\'t a pick-up code or a bag label (' + v.slice(0, 30) + ').', 'bad');
+  }
+
+  // Scanners may or may not press Enter: Enter takes it at once, otherwise a 300 ms pause after typing does.
+  box.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(timer); take(box.value); } });
+  box.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(function () { take(box.value); }, 300); });
 })();
 </script>
 </body></html>
