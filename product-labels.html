@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="robots" content="noindex, nofollow"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Barcode labels</title>
+<style>
+body { font: 15px/1.4 Helvetica, Arial, sans-serif; color: #000; margin: 0; padding: 24px; max-width: 560px; }
+h1 { font-size: 20px; font-weight: 500; margin: 0 0 4px; }
+.sub { color: #666; margin: 0 0 16px; }
+table { width: 100%; border-collapse: collapse; margin: 0 0 18px; }
+td { padding: 8px 0; border-bottom: 1px solid #DCDCDC; vertical-align: top; }
+td.n { text-align: right; white-space: nowrap; font-weight: 500; }
+.c { color: #666; font-size: 13px; }
+button { font: 500 16px Helvetica, Arial, sans-serif; background: #000; color: #fff; border: 0; border-radius: 3px; padding: 14px 18px; width: 100%; cursor: pointer; }
+button:disabled { background: #999; cursor: default; }
+#msg { margin: 14px 0 0; min-height: 1.4em; }
+</style></head>
+<body>
+<!-- Adidem product barcode labels, 2.25 x 1.25 in, straight to the barcode printer (GK420d) through QZ Tray. No print window, so the
+     print window on the iMac is only ever used for 4x6 shipping labels on the ZD421 (Nicko, 14 Dec 2026).
+     Link made by inventory/product_labels.py --link: product-labels.html?v=N&l=Name~Colour / Size~Barcode~Count|...
+     Label: product name, Colour / Size, Code 128 of the Shopify barcode, the number under it. No price.
+     Nothing prints until the button is pressed, so reopening the link never reprints by itself. -->
+<h1>Barcode labels</h1>
+<p class="sub">Prints on the barcode printer (GK420d).</p>
+<table id="list"></table>
+<button id="go" disabled>Print</button>
+<p id="msg"></p>
+<script>
+(function () {
+  var PRINTER = 'GK420d';            // part of the printer's name: "Zebra Technologies ZTC gK420d"
+  var QZ_JS = 'https://cdn.jsdelivr.net/npm/qz-tray@2.2.4/qz-tray.js';
+  var msg = document.getElementById('msg'), btn = document.getElementById('go'), list = document.getElementById('list');
+  var say = function (t) { msg.textContent = t; };
+  var clean = function (s, n) { return String(s || '').replace(/[\^~\u0000-\u001f<>]/g, '').trim().slice(0, n); };
+
+  var raw = new URLSearchParams(location.search).get('l') || '';
+  var items = raw.split('|').map(function (r) {
+    var f = r.split('~');
+    return {name: clean(f[0], 60), variant: clean(f[1], 40), code: clean(f[2], 30), n: parseInt(f[3], 10) || 0};
+  }).filter(function (i) { return i.name && /^[0-9A-Za-z-]{1,30}$/.test(i.code) && i.n > 0 && i.n <= 300; });
+  var total = items.reduce(function (a, i) { return a + i.n; }, 0);
+  if (!items.length) { say('No labels in this link.'); return; }
+  if (total > 600) { say('Too many labels in one link (' + total + '). Split it up.'); return; }
+  items.forEach(function (i) {
+    var tr = document.createElement('tr'), a = document.createElement('td'), b = document.createElement('td');
+    a.innerHTML = '<div></div><div class="c"></div>';
+    a.firstChild.textContent = i.name + (i.variant ? ' \u00b7 ' + i.variant : '');
+    a.lastChild.textContent = i.code;
+    b.className = 'n'; b.textContent = '\u00d7 ' + i.n;
+    tr.appendChild(a); tr.appendChild(b); list.appendChild(tr);
+  });
+  btn.textContent = 'Print ' + total + (total === 1 ? ' label' : ' labels');
+
+  // One label in the printer's own language (ZPL), 203 dots per inch: 457 x 254 dots. Gap labels, direct thermal,
+  // tear-off and the label length are set every time, so the printer stops at each label and feeds no blanks.
+  function zpl(i) {
+    var W = 457;
+    var txt = function (y, h, t) { return '^FO0,' + y + '^FB' + W + ',1,0,C^A0N,' + h + ',' + h + '^FD' + t + '^FS'; };
+    var nh = i.name.length > 34 ? 18 : i.name.length > 28 ? 21 : 24;
+    var mods = 11 * (i.code.length + 3) + 13 + 20;            // Code 128 B modules incl. quiet zones
+    var mod = mods * 3 <= W ? 3 : 2, bx = Math.max(0, Math.round((W - (mods - 20) * mod) / 2));
+    return '^XA^CI28^PW' + W + '^LL254^LH0,0^LS0^MNY^MTD^MMT^PON' +
+      txt(16, nh, i.name) + txt(46, 22, i.variant) +
+      '^FO' + bx + ',78^BY' + mod + '^BCN,110,N,N,N^FD>:' + i.code + '^FS' +
+      txt(198, 24, i.code) + '^PQ' + i.n + '^XZ\n';
+  }
+
+  var QZ_CERT = "-----BEGIN CERTIFICATE-----\nMIIDBDCCAewCCQDqXZHm9koumjANBgkqhkiG9w0BAQsFADBEMRowGAYDVQQDDBFB\nZGlkZW0gYmFnIGxhYmVsczEZMBcGA1UECgwQQWRpZGVtIEFzdGVyaXNrczELMAkG\nA1UEBhMCQ0EwHhcNMjYxMjE0MTk0MzQzWhcNMzYxMjExMTk0MzQzWjBEMRowGAYD\nVQQDDBFBZGlkZW0gYmFnIGxhYmVsczEZMBcGA1UECgwQQWRpZGVtIEFzdGVyaXNr\nczELMAkGA1UEBhMCQ0EwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQD2\nWCFXQNuPWyh9nK7fXjObq9P+EsqTg/2RaceswResO9wPJROMxT/3ISvf/8jTMDqo\nZ7JmNSQYCUGEN8/lIlI55Zcc5w+oSFyyvWlxQJyRoRJJkkX+K16Hht1RUTJFA+h4\nwB15B8jgdYxqwyb4uEpq4hWaAGokbqoa+FFeDSPnYBGGQ97qoblvUOKxkXv6EXQO\nKNt8NKyCz4tyvwkHK7XWxmlh2oHED9X/NhuqeCw3p/k7OZElpk7vWiWQWgbtKdnu\n4TwcemuKXT+1LorVBUfPxKs5WfYJ3GplT2UFwbM/iC/tV/3giAl879gv84ek0F0p\nDlFEde6zM4uD5InqvFoLAgMBAAEwDQYJKoZIhvcNAQELBQADggEBABwVNH7fpeYg\na9p6yt2hWUow9B0coJNw7QjXsWu8y+4d7m9i6fLHDfsvv5DmQrN5kbab8ojAy118\nkoupXbPO7AumvshfjSmudBEUYbDnf8O1eIxWlCl+Wgbul3CsQt8ZBpFARWaJxUah\nBpAStmNK5hZ7Mb9Zz42NJo917CZCFgfRyWQo/cms4A+4GC9nmzt/ttUNjn21kXaW\nEp8aY3Yd8ATWXdJ90jYM6bbCdlcGNQ3EpgCpa31vQpZSLpz7XAYiiLNO6o6OXvt1\niED3HEIfKhTiPhh00u3lM13R7q2biLRmBQE1+swFmh4m5dt9y2hxcSCIH+hOR1aa\nn3DkWTekwto=\n-----END CERTIFICATE-----\n";
+  var QZ_KEY = 'MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQD2WCFXQNuPWyh9nK7fXjObq9P+EsqTg/2RaceswResO9wPJROMxT/3ISvf/8jTMDqoZ7JmNSQYCUGEN8/lIlI55Zcc5w+oSFyyvWlxQJyRoRJJkkX+K16Hht1RUTJFA+h4wB15B8jgdYxqwyb4uEpq4hWaAGokbqoa+FFeDSPnYBGGQ97qoblvUOKxkXv6EXQOKNt8NKyCz4tyvwkHK7XWxmlh2oHED9X/NhuqeCw3p/k7OZElpk7vWiWQWgbtKdnu4TwcemuKXT+1LorVBUfPxKs5WfYJ3GplT2UFwbM/iC/tV/3giAl879gv84ek0F0pDlFEde6zM4uD5InqvFoLAgMBAAECggEBAKInQtMPYzcK9y0v7MAlXu0yftm4ftX5RPjp20Cw3adGw8TIUAUSdddzY1EQKp4xGftuPrUed8LGnPSuVE9sdxmbMgwZYGoSL8qL+ZNNx4Hot4PsH9x9qbymHpp/Swq41tZdB0l6wVRWq/Y+vTFtBbczWKrFaRjQK3KTT+QL3D1Y6bPMcdqPxeQYOPZrJTW2cxuhnZ5NEd3qh66tsJKcaKLw0+DVYw1ZwM8HlNUBJGHQSSqSfe0CJHCjz+vwKxANR2BeSJ8zFL/CEDHoxWOOpZBIGBKh5WMK/WJxATIDKy9ky/69lq513X90CUDgtG87N8+nncA5DNbVYHr/HZErXtkCgYEA/Gqbl42tcqX4sksSy0u/DX8tQaaf0bZ1S8cYR9WyygtEz142p5yFnaVIxkUFStE25yxgP4Vvvkeat/ijmidbR3PM9qmbvLMvZb8CR4zRk2yAFNeSsTH54aMA3c7drO9AP11tkjwIeMJKIXmMgB3vArHk1CdfmFj2DronEfB6720CgYEA+dd0GDQA96EsrCaL0a0wwRFtKgtao12xdKmhqt9fEFeeTpLKrlZMJvucYOxUaVTlWnabOCWao3Zd7hh2dwaej6VyOqzR8sDxwstT0bKObvsFolvnU2+lhuq0h3gwjWMNI+oaEIPcwIKeTbMV3rePu5G7vL4AyJasgrDCU1TfbFcCgYAyK3ZVfyF0Yiy2M1m+8oU8x4RVQisN4bgaoa3fyUfKBMdeeBlg4yljlhCK5/kPT9obxKQ0u+7j4RONcWwDHcN0xj184WVE8lB/ZqGrWv/kz3H9soNDmO1TvbRUYeOJldwtPAKlSC1e4y8czC3y4QA6huU2jcTgYP43GyTc2fF1WQKBgH/cp+mLE8OnlLk1sPDJ9d2ZEYkm7mgVFzBhb/+G+Zvfe4Ey1s+KEscQleN0j26oqAg4ExAVDqMBfOjRVC9uD8/sGB23PGtEG3ZZoLf87bAWf7er2SN2S/xUObfq5s41FxB+SoCRO3S6ZFHXiSXGQ6T23GGny7bchcUMuSb0lLNZAoGBAJn2ZOHI3YjuOWxqZw0n76vCkr853dnfQXHSzTCflNUNaEcvNMAKWzOkDm10mUBVqoSh9nTZk3nbXV8m+Mj1bxX2RN1EuAFycsUJUZ/bG9UnECIzOCD0ry3iSzkxy4kJZRCoW4MHAfyokGS06Zr76jYuBF1Zg98Q168mcpUwczVG';
+  function viaQz() {
+    var qz = window.qz;
+    // Signed with Adidem's own certificate (trusted on the iMac as QZ Tray's override.crt), so no "Allow" boxes. Same as pickup-label.html.
+    qz.security.setCertificatePromise(function (resolve) { resolve(QZ_CERT); });
+    qz.security.setSignaturePromise(function (toSign) {
+      return function (resolve, reject) {
+        var der = Uint8Array.from(atob(QZ_KEY), function (c) { return c.charCodeAt(0); });
+        crypto.subtle.importKey('pkcs8', der, {name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-1'}, false, ['sign'])
+          .then(function (k) { return crypto.subtle.sign('RSASSA-PKCS1-v1_5', k, new TextEncoder().encode(toSign)); })
+          .then(function (sig) { resolve(btoa(String.fromCharCode.apply(null, new Uint8Array(sig)))); }, reject);
+      };
+    });
+    var open = qz.websocket.isActive() ? Promise.resolve() : qz.websocket.connect({retries: 0, delay: 0});
+    return open.then(function () { return qz.printers.find(PRINTER); }).then(function (name) {
+      return qz.print(qz.configs.create(name, {forceRaw: true, altPrinting: true}),
+        [{type: 'raw', format: 'command', flavor: 'plain', data: items.map(zpl).join('')}]).then(function () { return name; });
+    });
+  }
+
+  var loaded = new Promise(function (ok, bad) {
+    var s = document.createElement('script'); s.src = QZ_JS; s.onload = ok; s.onerror = bad; document.head.appendChild(s);
+  });
+  loaded.then(function () { btn.disabled = false; }, function () { say('Could not load QZ Tray\'s page code. Check the internet and reload.'); });
+  btn.onclick = function () {
+    btn.disabled = true; say('Sending to the barcode printer...');
+    viaQz().then(function (name) {
+      say('\u2713 Sent ' + total + (total === 1 ? ' label' : ' labels') + ' to ' + name + '. You can close this tab.');
+    }, function (e) {
+      var t = String((e && e.message) || e || '');
+      btn.disabled = false;
+      say(/not found|cannot find|no printer/i.test(t) ? 'Barcode printer (GK420d) not found. Is it on and plugged in?'
+        : 'QZ Tray isn\'t answering. Open QZ Tray on this computer, then press Print again.');
+    });
+  };
+})();
+</script>
+</body></html>
