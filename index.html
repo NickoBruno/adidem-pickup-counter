@@ -91,6 +91,7 @@ h2 { font-family: var(--font-title); font-weight: 400; font-size: 26px; line-hei
 .empty { padding: 16px 0; font-size: 13px; color: var(--muted); }
 #wnote { margin: 8px 2px 0; }
 @media (max-width: 420px) { h1 { font-size: 32px; line-height: 38px; } #card { padding: 16px; } .nm { font-size: 22px; line-height: 28px; } }
+s-app-nav { display: none; }
 </style></head>
 <body>
 <!-- Adidem Pick-up counter (Nicko, 14 Dec 2026). The Adidem bins app's home page in Shopify admin (Apps -> Customer Pick-up Counter).
@@ -102,6 +103,11 @@ h2 { font-family: var(--font-title); font-weight: 400; font-size: 26px; line-hei
      The Pick & pack card tags every pick-up order with its pu- code; this page looks the tag up through App Bridge
      direct API access (as the signed-in staff member). No keys or customer data in this file.
      Source of truth: onlymoeen/Adidem-OS shopify-app/pickup-counter/index.html; hosted on GitHub Pages (NickoBruno/adidem-pickup-counter). -->
+<s-app-nav>
+  <s-link href="https://nickobruno.github.io/adidem-pickup-counter/" rel="home">Pick-up counter</s-link>
+  <s-link href="https://nickobruno.github.io/adidem-pickup-counter/index.html">Pick-up counter</s-link>
+  <s-link href="https://nickobruno.github.io/adidem-pickup-counter/sales.html">Sales</s-link>
+</s-app-nav>
 <div class="wrap">
 <h1>Pick-up counter</h1>
 <div class="how"><span><b>1</b>Scan the customer's code</span><span><b>2</b>Scan the bag</span></div>
