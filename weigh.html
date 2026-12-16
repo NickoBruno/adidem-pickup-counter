@@ -87,8 +87,10 @@ td.n { text-align: right; white-space: nowrap; font-weight: 500; }
     if (g < 5) return;
     save(pending, g);
   }
-  $('scan').addEventListener('keydown', function (e) {
-    if (e.key !== 'Enter') return;
+  // The scanner types the digits fast and may not press Enter, so a scan ends on Enter, Tab or a short pause.
+  var idle = null;
+  function scanned() {
+    clearTimeout(idle);
     var b = $('scan').value.trim(); $('scan').value = '';
     if (!b) return;
     pending = b;
@@ -96,7 +98,9 @@ td.n { text-align: right; white-space: nowrap; font-weight: 500; }
     $('cur').innerHTML = '<div><b></b></div><div class="c">Waiting for a steady weight...</div>';
     $('cur').querySelector('b').textContent = it ? it[0] + ' · ' + it[1] : 'Barcode ' + b + ' (not in the list, still saved)';
     trySave();
-  });
+  }
+  $('scan').addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); scanned(); } });
+  $('scan').addEventListener('input', function () { clearTimeout(idle); if ($('scan').value.trim().length >= 6) idle = setTimeout(scanned, 350); });
   document.addEventListener('click', function (e) { if (!$('prod').hidden && e.target.tagName !== 'BUTTON') $('scan').focus(); });
   $('copy').onclick = function () {
     var txt = 'Weigh list (grams, one piece each):\n' + Object.keys(saved).map(function (b) {
@@ -156,15 +160,16 @@ td.n { text-align: right; white-space: nowrap; font-weight: 500; }
       var d = {vendorId: '0x0922', productId: ids[0]};
       return qz.hid.claimDevice(d).then(function () { dev = d; }, function () { return tryIds(ids.slice(1)); });
     };
-    open.then(function () { return qz.hid.listDevices(); }).then(function (list) {
+    open.then(function () { return qz.hid.listDevices(); }, function () { throw new Error('noqz'); }).then(function (list) {
       seen = (list || []).map(function (d) { return (d.product || '?') + ' ' + d.vendorId + ':' + d.productId; }).join(', ');
       dev = (list || []).filter(function (d) { return /^(0x)?0*922$/i.test(String(d.vendorId)) || /scale|m25|dymo/i.test(d.product || '') || /dymo/i.test(d.manufacturer || ''); })[0];
       if (!dev) return tryIds(['0x8004', '0x8003', '0x8009', '0x8001']);
-      return qz.hid.claimDevice({vendorId: dev.vendorId, productId: dev.productId});
+      return qz.hid.claimDevice({vendorId: dev.vendorId, productId: dev.productId}).catch(function () { throw new Error('busy'); });
     }).then(function () { read(); timer = setInterval(read, 400); }, function (e) {
       var t = String((e && e.message) || e || '');
       stop(/^nodymo:/.test(t) ? 'No Dymo scale found. Plug it into the iMac by USB, switch it on, then press Try again.'
-        : /websocket|connect|closed|unable/i.test(t) ? 'QZ Tray isn\'t answering. Open QZ Tray on this computer, then press Try again.'
+        : t === 'busy' ? 'The scale is being used by another tab (like Scale test). Close that tab, then press Try again.'
+        : t === 'noqz' ? 'QZ Tray isn\'t answering. Open QZ Tray on this computer, then press Try again.'
         : 'Couldn\'t read the scale: ' + t);
     });
   }
