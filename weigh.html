@@ -1,61 +1,106 @@
 <!DOCTYPE html>
-<html><head><meta charset="utf-8"><meta name="robots" content="noindex, nofollow"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Weigh</title>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="shopify-api-key" content="a6223e4dc1f2700a7773f19b3d02597c">
+<script src="https://cdn.shopify.com/shopifycloud/app-bridge.js"></script>
+<title>Weigh</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap">
 <style>
-body { font: 15px/1.4 Helvetica, Arial, sans-serif; color: #000; margin: 0; padding: 24px; max-width: 620px; }
-h1 { font-size: 20px; font-weight: 500; margin: 0 0 12px; }
-.c { color: #666; font-size: 13px; }
-.seg { display: flex; gap: 6px; margin-bottom: 18px; }
-.seg button { flex: 1; background: #eee; color: #000; }
-.seg button.on { background: #000; color: #fff; }
-.w { font-size: 64px; font-weight: 500; letter-spacing: -1px; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.s { font-size: 15px; min-height: 22px; margin-bottom: 18px; }
-button { font: 500 16px Helvetica, Arial, sans-serif; background: #000; color: #fff; border: 0; border-radius: 3px; padding: 14px 18px; cursor: pointer; }
-button.wide { width: 100%; margin-top: 12px; }
-button.ghost { background: none; color: #666; text-decoration: underline; padding: 8px 0; font-size: 14px; }
-input { font: 18px Helvetica, Arial, sans-serif; width: 100%; box-sizing: border-box; padding: 14px; border: 2px solid #000; border-radius: 3px; }
-.card { border: 1px solid #ddd; border-radius: 6px; padding: 14px; margin: 12px 0; min-height: 44px; }
-.card b { font-weight: 500; }
-.pc { display: flex; gap: 14px; align-items: flex-start; }
-.pc img { width: 110px; height: 110px; object-fit: cover; border-radius: 4px; background: #f2f2f2; flex: none; }
+/* Adidem OS design system (docs/design-system.md, Team home tokens), same look as the Pick-up counter page. */
+:root {
+  --bg: #f6f4f0; --panel: #ffffff; --fill: rgba(28, 26, 23, .055); --ink: #1c1a17;
+  --muted: rgba(28, 26, 23, .58); --faint: rgba(28, 26, 23, .26); --line: rgba(28, 26, 23, .09);
+  --ok: #2f7a57; --warn: #b07219; --bad: #b8432f;
+  --ok-soft: rgba(47, 122, 87, .09); --warn-soft: rgba(176, 114, 25, .09); --bad-soft: rgba(184, 67, 47, .09);
+  --font-title: 'Newsreader', Georgia, serif; --font-body: 'Inter', -apple-system, 'Helvetica Neue', Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #121110; --panel: #1c1b19; --fill: rgba(243, 240, 234, .07); --ink: #f3f0ea; --muted: rgba(243, 240, 234, .58);
+    --faint: rgba(243, 240, 234, .26); --line: rgba(243, 240, 234, .09); --ok: #6cc196; --warn: #e0a84e; --bad: #e57a66;
+    --ok-soft: rgba(108, 193, 150, .1); --warn-soft: rgba(224, 168, 78, .1); --bad-soft: rgba(229, 122, 102, .1); }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.4;
+  letter-spacing: -0.006em; -webkit-font-smoothing: antialiased; }
+.wrap { max-width: 640px; margin: 0 auto; padding: 28px 16px 40px; }
+h1 { font-family: var(--font-title); font-weight: 400; font-size: 40px; line-height: 46px; margin: 0; letter-spacing: -0.01em; }
+h2 { font-family: var(--font-title); font-weight: 400; font-size: 26px; line-height: 32px; margin: 0; }
+.how { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 18px; }
+.how span { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px 0 6px; border-radius: 999px; background: var(--fill); font-size: 13px; color: var(--muted); }
+.how b { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--ink); color: var(--bg); font-size: 11px; font-weight: 600; }
+.seg { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--fill); margin: 0 0 14px; }
+.seg button { flex: 1; height: 36px; border: 0; border-radius: 9px; background: none; color: var(--muted); font: 500 14px var(--font-body); cursor: pointer; }
+.seg button.on { background: var(--panel); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.scale { padding: 18px 20px; border-radius: 16px; background: var(--panel); }
+.w { font-family: var(--font-title); font-size: 64px; line-height: 70px; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.s { display: inline-flex; align-items: center; gap: 6px; min-height: 18px; font-size: 13px; font-weight: 500; color: var(--muted); }
+.s:not(:empty)::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.s.ok { color: var(--ok); } .s.warn { color: var(--warn); }
+input { width: 100%; height: 64px; padding: 0 20px; border: 0; border-radius: 16px; background: var(--panel); color: var(--ink);
+  font: 500 20px/1 var(--font-body); outline: none; box-shadow: 0 0 0 1px var(--line); transition: box-shadow .15s; margin-top: 14px; }
+input:focus { box-shadow: 0 0 0 2px var(--ink); }
+input::placeholder { color: var(--faint); }
+.card { margin: 14px 0 0; padding: 18px; border-radius: 16px; background: var(--panel); }
+.c { color: var(--muted); font-size: 13px; }
+.pc { display: flex; gap: 16px; align-items: flex-start; }
+.pc img { width: 104px; height: 104px; object-fit: cover; border-radius: 12px; background: var(--fill); flex: none; }
 .pc .tx { flex: 1; min-width: 0; }
-.pn { font-size: 24px; font-weight: 500; line-height: 1.2; }
-.pv { font-size: 22px; margin-top: 4px; }
-.pv span { display: inline-block; background: #000; color: #fff; border-radius: 3px; padding: 2px 10px; margin-right: 6px; }
-.ps { margin-top: 10px; font-size: 15px; }
-.ps.ok { font-size: 20px; font-weight: 500; }
-.ok { color: #0a7d2c; }
-table { width: 100%; border-collapse: collapse; margin-top: 8px; }
-td { padding: 8px 0; border-bottom: 1px solid #eee; vertical-align: top; }
-td.n { text-align: right; white-space: nowrap; font-weight: 500; }
-#listbox { display: block; margin-top: 22px; }
+.pn { font-size: 26px; line-height: 32px; font-weight: 500; letter-spacing: -0.015em; }
+.pv { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; }
+.pv span { display: inline-flex; align-items: center; height: 32px; padding: 0 14px; border-radius: 999px; background: var(--ink); color: var(--bg); font-size: 16px; font-weight: 500; }
+.ps { display: flex; gap: 10px; align-items: flex-start; margin: 14px 0 0; padding: 14px 16px; border-radius: 12px; background: var(--warn-soft); font-size: 17px; line-height: 24px; font-weight: 500; }
+.ps::before { content: ''; width: 8px; height: 8px; margin-top: 8px; border-radius: 50%; background: var(--warn); flex: none; }
+.ps.ok { background: var(--ok-soft); font-size: 20px; } .ps.ok::before { background: var(--ok); }
+.nx { margin: 8px 2px 0; font-size: 13px; color: var(--muted); }
+#listbox { display: block; margin-top: 26px; }
 #listbox[hidden] { display: none; }
-.big2 { font-size: 28px; font-weight: 500; margin-top: 6px; }
+.sec { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 2px 10px; }
+.count { font-size: 12px; color: var(--muted); }
+#list { padding: 4px 18px; border-radius: 16px; background: var(--panel); }
+.it { display: flex; align-items: center; gap: 14px; padding: 12px 0; }
+.it + .it { border-top: 0.5px solid var(--line); }
+.it img, .it .ph { width: 56px; height: 56px; border-radius: 10px; object-fit: cover; background: var(--fill); flex: none; }
+.it .t { flex: 1; min-width: 0; font-size: 14.5px; line-height: 20px; font-weight: 500; }
+.it .h { font-size: 12px; font-weight: 400; color: var(--muted); }
+.it .q { font-size: 14.5px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.btn { display: block; width: 100%; height: 52px; margin-top: 14px; border: 0; border-radius: 14px; background: var(--ink); color: var(--bg); font: 500 16px var(--font-body); cursor: pointer; }
+.btn[hidden], #prod[hidden], #parcel[hidden] { display: none; }
+.ghost { display: inline-block; margin-top: 10px; border: 0; background: none; color: var(--muted); font: 400 13px var(--font-body); text-decoration: underline; cursor: pointer; padding: 4px 2px; }
+.big2 { font-family: var(--font-title); font-size: 40px; line-height: 46px; margin-top: 6px; }
+#msg { display: flex; align-items: center; gap: 8px; min-height: 20px; margin: 18px 2px 0; font-size: 13px; color: var(--muted); }
+#msg::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--faint); flex: none; }
+#msg.bad { color: var(--bad); } #msg.bad::before { background: var(--bad); }
+#msg.ok { color: var(--ok); } #msg.ok::before { background: var(--ok); }
 </style></head>
 <body>
+<div class="wrap">
 <!-- Adidem Weigh page (16 Dec 2026), on the iMac with the Dymo M25 (USB) through QZ Tray.
      Products: scan a piece's barcode with it on the scale; its steady weight is saved for that size. The list is kept in this browser
      (localStorage) and copied to Claude, who updates the weights in Shopify after Nicko's OK (this page never writes to Shopify).
      Parcel: the live weight in lb/oz and kg, to type into ClickShip. Names come from weigh-items.js (refresh/weigh_items.py). -->
 <h1>Weigh</h1>
+<div class="how" id="how"><span><b>1</b>Put one piece on the scale</span><span><b>2</b>Scan its label</span><span><b>3</b>Copy the list for Claude</span></div>
 <div class="seg"><button id="mP" class="on">Products</button><button id="mB">Parcel</button></div>
-<div class="w" id="w">&ndash;</div>
-<div class="s" id="st"></div>
+<div class="scale"><div class="w" id="w">&ndash;</div><div class="s" id="st"></div></div>
 
 <div id="prod">
   <div class="card" id="cur"><span class="c">Put one piece on the scale, folded in its bag as it ships, then scan its label.</span></div>
   <input id="scan" placeholder="Scan the barcode" autocomplete="off" inputmode="none">
   <div id="listbox" hidden>
-    <b id="cnt"></b>
-    <table id="list"></table>
-    <button class="wide" id="copy">Copy the list for Claude</button>
+    <div class="sec"><h2>Weighed</h2><span class="count" id="cnt"></span></div>
+    <div id="list"></div>
+    <button class="btn" id="copy">Copy the list for Claude</button>
     <button class="ghost" id="clear">Clear the list</button>
   </div>
 </div>
 <div id="parcel" hidden>
-  <div class="card"><span class="c">Put the packed box on the scale. Type this into ClickShip:</span><div class="big2" id="lb">&ndash;</div><div class="c" id="kg"></div></div>
+  <div class="card"><span class="c">Put the packed box on the scale. Type this weight into ClickShip:</span><div class="big2" id="lb">&ndash;</div><div class="c" id="kg"></div></div>
 </div>
 <p class="c" id="msg">Connecting to the scale...</p>
-<button id="go" hidden>Try again</button>
+<button class="btn" id="go" hidden>Try again</button>
+</div>
 
 <script src="weigh-items.js?v=2"></script>
 <script>
@@ -64,24 +109,31 @@ td.n { text-align: right; white-space: nowrap; font-weight: 500; }
   var QZ_CERT = "-----BEGIN CERTIFICATE-----\nMIIDBDCCAewCCQDqXZHm9koumjANBgkqhkiG9w0BAQsFADBEMRowGAYDVQQDDBFB\nZGlkZW0gYmFnIGxhYmVsczEZMBcGA1UECgwQQWRpZGVtIEFzdGVyaXNrczELMAkG\nA1UEBhMCQ0EwHhcNMjYxMjE0MTk0MzQzWhcNMzYxMjExMTk0MzQzWjBEMRowGAYD\nVQQDDBFBZGlkZW0gYmFnIGxhYmVsczEZMBcGA1UECgwQQWRpZGVtIEFzdGVyaXNr\nczELMAkGA1UEBhMCQ0EwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQD2\nWCFXQNuPWyh9nK7fXjObq9P+EsqTg/2RaceswResO9wPJROMxT/3ISvf/8jTMDqo\nZ7JmNSQYCUGEN8/lIlI55Zcc5w+oSFyyvWlxQJyRoRJJkkX+K16Hht1RUTJFA+h4\nwB15B8jgdYxqwyb4uEpq4hWaAGokbqoa+FFeDSPnYBGGQ97qoblvUOKxkXv6EXQO\nKNt8NKyCz4tyvwkHK7XWxmlh2oHED9X/NhuqeCw3p/k7OZElpk7vWiWQWgbtKdnu\n4TwcemuKXT+1LorVBUfPxKs5WfYJ3GplT2UFwbM/iC/tV/3giAl879gv84ek0F0p\nDlFEde6zM4uD5InqvFoLAgMBAAEwDQYJKoZIhvcNAQELBQADggEBABwVNH7fpeYg\na9p6yt2hWUow9B0coJNw7QjXsWu8y+4d7m9i6fLHDfsvv5DmQrN5kbab8ojAy118\nkoupXbPO7AumvshfjSmudBEUYbDnf8O1eIxWlCl+Wgbul3CsQt8ZBpFARWaJxUah\nBpAStmNK5hZ7Mb9Zz42NJo917CZCFgfRyWQo/cms4A+4GC9nmzt/ttUNjn21kXaW\nEp8aY3Yd8ATWXdJ90jYM6bbCdlcGNQ3EpgCpa31vQpZSLpz7XAYiiLNO6o6OXvt1\niED3HEIfKhTiPhh00u3lM13R7q2biLRmBQE1+swFmh4m5dt9y2hxcSCIH+hOR1aa\nn3DkWTekwto=\n-----END CERTIFICATE-----\n";
   var QZ_KEY = 'MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQD2WCFXQNuPWyh9nK7fXjObq9P+EsqTg/2RaceswResO9wPJROMxT/3ISvf/8jTMDqoZ7JmNSQYCUGEN8/lIlI55Zcc5w+oSFyyvWlxQJyRoRJJkkX+K16Hht1RUTJFA+h4wB15B8jgdYxqwyb4uEpq4hWaAGokbqoa+FFeDSPnYBGGQ97qoblvUOKxkXv6EXQOKNt8NKyCz4tyvwkHK7XWxmlh2oHED9X/NhuqeCw3p/k7OZElpk7vWiWQWgbtKdnu4TwcemuKXT+1LorVBUfPxKs5WfYJ3GplT2UFwbM/iC/tV/3giAl879gv84ek0F0pDlFEde6zM4uD5InqvFoLAgMBAAECggEBAKInQtMPYzcK9y0v7MAlXu0yftm4ftX5RPjp20Cw3adGw8TIUAUSdddzY1EQKp4xGftuPrUed8LGnPSuVE9sdxmbMgwZYGoSL8qL+ZNNx4Hot4PsH9x9qbymHpp/Swq41tZdB0l6wVRWq/Y+vTFtBbczWKrFaRjQK3KTT+QL3D1Y6bPMcdqPxeQYOPZrJTW2cxuhnZ5NEd3qh66tsJKcaKLw0+DVYw1ZwM8HlNUBJGHQSSqSfe0CJHCjz+vwKxANR2BeSJ8zFL/CEDHoxWOOpZBIGBKh5WMK/WJxATIDKy9ky/69lq513X90CUDgtG87N8+nncA5DNbVYHr/HZErXtkCgYEA/Gqbl42tcqX4sksSy0u/DX8tQaaf0bZ1S8cYR9WyygtEz142p5yFnaVIxkUFStE25yxgP4Vvvkeat/ijmidbR3PM9qmbvLMvZb8CR4zRk2yAFNeSsTH54aMA3c7drO9AP11tkjwIeMJKIXmMgB3vArHk1CdfmFj2DronEfB6720CgYEA+dd0GDQA96EsrCaL0a0wwRFtKgtao12xdKmhqt9fEFeeTpLKrlZMJvucYOxUaVTlWnabOCWao3Zd7hh2dwaej6VyOqzR8sDxwstT0bKObvsFolvnU2+lhuq0h3gwjWMNI+oaEIPcwIKeTbMV3rePu5G7vL4AyJasgrDCU1TfbFcCgYAyK3ZVfyF0Yiy2M1m+8oU8x4RVQisN4bgaoa3fyUfKBMdeeBlg4yljlhCK5/kPT9obxKQ0u+7j4RONcWwDHcN0xj184WVE8lB/ZqGrWv/kz3H9soNDmO1TvbRUYeOJldwtPAKlSC1e4y8czC3y4QA6huU2jcTgYP43GyTc2fF1WQKBgH/cp+mLE8OnlLk1sPDJ9d2ZEYkm7mgVFzBhb/+G+Zvfe4Ey1s+KEscQleN0j26oqAg4ExAVDqMBfOjRVC9uD8/sGB23PGtEG3ZZoLf87bAWf7er2SN2S/xUObfq5s41FxB+SoCRO3S6ZFHXiSXGQ6T23GGny7bchcUMuSb0lLNZAoGBAJn2ZOHI3YjuOWxqZw0n76vCkr853dnfQXHSzTCflNUNaEcvNMAKWzOkDm10mUBVqoSh9nTZk3nbXV8m+Mj1bxX2RN1EuAFycsUJUZ/bG9UnECIzOCD0ry3iSzkxy4kJZRCoW4MHAfyokGS06Zr76jYuBF1Zg98Q168mcpUwczVG';
   var $ = function (id) { return document.getElementById(id); };
-  var say = function (t) { $('msg').textContent = t; };
+  var say = function (t, k) { $('msg').textContent = t; $('msg').className = k || ''; };
   var ITEMS = window.WEIGH_ITEMS || {};
-  var dev = null, timer = null, now = null, pending = null;
+  var dev = null, timer = null, now = null, pending = null, live = false;
   var saved = JSON.parse(localStorage.getItem('adidemWeights') || '{}');   // barcode -> {g, at}
 
   // ---- the list ----
+  function photo(it) {
+    var src = it && it[3] >= 0 ? (window.WEIGH_PHOTOS || [])[it[3]] : '';
+    if (!src || !/^https:\/\/cdn\.shopify\.com\//.test(src)) { var d = document.createElement('div'); d.className = 'ph'; return d; }
+    var im = document.createElement('img'); im.alt = ''; im.loading = 'lazy'; im.src = src + (src.indexOf('?') < 0 ? '?' : '&') + 'width=240';
+    return im;
+  }
   function draw() {
     var keys = Object.keys(saved).sort(function (a, b) { return saved[b].at - saved[a].at; });
     $('listbox').hidden = !keys.length;
     $('cnt').textContent = keys.length + (keys.length === 1 ? ' size weighed' : ' sizes weighed');
     var t = $('list'); t.textContent = '';
     keys.forEach(function (b) {
-      var it = ITEMS[b], tr = document.createElement('tr'), a = document.createElement('td'), n = document.createElement('td');
-      a.innerHTML = '<div></div><div class="c"></div>';
+      var it = ITEMS[b], row = document.createElement('div'), a = document.createElement('div'), n = document.createElement('div');
+      row.className = 'it'; row.appendChild(photo(it));
+      a.className = 't'; a.innerHTML = '<div></div><div class="h"></div>';
       a.firstChild.textContent = it ? it[0] + ' · ' + it[1] : 'Barcode ' + b;
-      a.lastChild.textContent = b + (it && it[2] ? ' · Shopify now ' + it[2] + ' g' : ' · no weight in Shopify yet');
-      n.className = 'n'; n.textContent = saved[b].g + ' g';
-      tr.appendChild(a); tr.appendChild(n); t.appendChild(tr);
+      a.lastChild.textContent = b + (it && it[2] ? ' · Shopify has ' + it[2] + ' g' : ' · no weight in Shopify yet');
+      n.className = 'q'; n.textContent = saved[b].g + ' g';
+      row.appendChild(a); row.appendChild(n); t.appendChild(row);
     });
   }
   // The piece on the scale, big: product name, then colour and size as tags, then what's happening.
@@ -103,11 +155,11 @@ td.n { text-align: right; white-space: nowrap; font-weight: 500; }
       w.textContent = b + ' \u00b7 ' + (it[2] ? 'Shopify has ' + it[2] + ' g now' : 'no weight in Shopify yet'); c.appendChild(w);
     }
     var st = document.createElement('div'); st.className = 'ps' + (ok ? ' ok' : ''); st.textContent = status; c.appendChild(st);
-    if (ok) { var nx = document.createElement('div'); nx.className = 'c'; nx.textContent = 'Take it off, then put the next piece on and scan it.'; box.appendChild(nx); }
+    if (ok) { var nx = document.createElement('div'); nx.className = 'nx'; nx.textContent = 'Take it off, then put the next piece on and scan it.'; box.appendChild(nx); }
   }
   function save(b, g) {
     saved[b] = {g: g, at: Date.now()}; localStorage.setItem('adidemWeights', JSON.stringify(saved));
-    card(b, '\u2713 ' + g + ' g saved', true);
+    card(b, g + ' g saved', true);
     pending = null; draw();
   }
   function trySave() {
@@ -133,8 +185,8 @@ td.n { text-align: right; white-space: nowrap; font-weight: 500; }
     var txt = 'Weigh list (grams, one piece each):\n' + Object.keys(saved).map(function (b) {
       var it = ITEMS[b]; return b + ' ' + saved[b].g + (it ? '  ' + it[0] + ' / ' + it[1] : '');
     }).join('\n');
-    navigator.clipboard.writeText(txt).then(function () { say('✓ Copied. Paste it to Claude to update Shopify.'); },
-      function () { say('Couldn\'t copy. Select the list and copy it by hand.'); });
+    navigator.clipboard.writeText(txt).then(function () { say('Copied. Paste it to Claude to update Shopify.', 'ok'); },
+      function () { say('Couldn\'t copy. Select the list and copy it by hand.', 'bad'); });
   };
   $('clear').onclick = function () { if (confirm('Clear the list on this computer?')) { saved = {}; localStorage.removeItem('adidemWeights'); draw(); } };
   function mode(p) { $('prod').hidden = !p; $('parcel').hidden = p; $('mP').className = p ? 'on' : ''; $('mB').className = p ? '' : 'on'; if (p) $('scan').focus(); }
@@ -168,17 +220,18 @@ td.n { text-align: right; white-space: nowrap; font-weight: 500; }
     if (r.status === 6) { $('w').textContent = 'Too heavy'; $('st').textContent = 'Over 25 lb / 11 kg'; return; }
     var g = Math.round(r.g), lbs = r.g / 453.592, lb = Math.floor(lbs), oz = ((lbs - lb) * 16).toFixed(1);
     $('w').textContent = g + ' g';
-    $('st').textContent = r.status === 3 ? 'Settling...' : r.status === 4 ? '✓ Steady' : r.status === 2 ? 'Empty' : '';
+    $('st').textContent = r.status === 3 ? 'Settling' : r.status === 4 ? 'Steady' : r.status === 2 ? 'Empty' : '';
+    $('st').className = 's' + (r.status === 4 ? ' ok' : r.status === 3 ? ' warn' : '');
     $('lb').textContent = lb + ' lb ' + oz + ' oz';
     $('kg').textContent = (r.g / 1000).toFixed(3) + ' kg · ' + (r.g / 28.3495).toFixed(1) + ' oz in all';
     trySave();
   }
   function read() {
     window.qz.hid.readData({vendorId: dev.vendorId, productId: dev.productId, responseSize: 6}).then(function (d) {
-      show(parse(d)); say('Scale connected.');
+      show(parse(d)); if (!live) { live = true; say('Scale connected', 'ok'); }
     }, function () { stop('Lost the scale. Is it on? Dymo scales switch off after a few minutes. Turn it on, then press Try again.'); });
   }
-  function stop(t) { clearInterval(timer); timer = null; now = null; say(t); $('go').hidden = false; $('w').textContent = '–'; $('st').textContent = ''; }
+  function stop(t) { clearInterval(timer); timer = null; now = null; live = false; say(t, 'bad'); $('go').hidden = false; $('w').textContent = '–'; $('st').textContent = ''; }
   function start() {
     $('go').hidden = true; say('Connecting to the scale...');
     var qz = window.qz, open = qz.websocket.isActive() ? Promise.resolve() : qz.websocket.connect({retries: 0, delay: 0}), seen = '';
