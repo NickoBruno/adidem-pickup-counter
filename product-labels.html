@@ -13,19 +13,20 @@ button:disabled { background: #999; cursor: default; }
 #msg { margin: 14px 0 0; min-height: 1.4em; }
 </style></head>
 <body>
-<!-- Adidem product barcode labels, 2.25 x 1.25 in, straight to the barcode printer (GK420d) through QZ Tray. No print window, so the
+<!-- Adidem product barcode labels, 2.25 x 1.25 in, straight to the barcode printer (Zebra ZD410) through QZ Tray. No print window, so the
      print window on the iMac is only ever used for 4x6 shipping labels on the ZD421 (Nicko, 14 Dec 2026).
      Link made by inventory/product_labels.py --link: product-labels.html?v=N&l=Name~Colour / Size~Barcode~Count|...
      Label: product name, Colour / Size, Code 128 of the Shopify barcode, the number under it. No price.
      Nothing prints until the button is pressed, so reopening the link never reprints by itself. -->
 <h1>Barcode labels</h1>
-<p class="sub">Prints on the barcode printer (GK420d).</p>
+<p class="sub">Prints on the barcode printer (Zebra ZD410).</p>
 <table id="list"></table>
 <button id="go" disabled>Print</button>
 <p id="msg"></p>
 <script>
 (function () {
-  var PRINTER = 'GK420d';            // part of the printer's name: "Zebra Technologies ZTC gK420d"
+  var PRINTERS = ['ZD410', 'GK420d']; // part of the printer's name, new one first (ZD410 203 dpi replaced the GK420d, 16 Dec 2026)
+  function findPrinter() { return PRINTERS.reduce(function (p, n) { return p.catch(function () { return qz.printers.find(n); }); }, Promise.reject()); }
   var QZ_JS = 'https://cdn.jsdelivr.net/npm/qz-tray@2.2.4/qz-tray.js';
   var msg = document.getElementById('msg'), btn = document.getElementById('go'), list = document.getElementById('list');
   var say = function (t) { msg.textContent = t; };
@@ -78,7 +79,7 @@ button:disabled { background: #999; cursor: default; }
       };
     });
     var open = qz.websocket.isActive() ? Promise.resolve() : qz.websocket.connect({retries: 0, delay: 0});
-    return open.then(function () { return qz.printers.find(PRINTER); }).then(function (name) {
+    return open.then(function () { return findPrinter(); }).then(function (name) {
       return qz.print(qz.configs.create(name, {forceRaw: true, altPrinting: true}),
         [{type: 'raw', format: 'command', flavor: 'plain', data: items.map(zpl).join('')}]).then(function () { return name; });
     });
@@ -95,7 +96,7 @@ button:disabled { background: #999; cursor: default; }
     }, function (e) {
       var t = String((e && e.message) || e || '');
       btn.disabled = false;
-      say(/not found|cannot find|no printer/i.test(t) ? 'Barcode printer (GK420d) not found. Is it on and plugged in?'
+      say(/not found|cannot find|no printer/i.test(t) ? 'Barcode printer (Zebra) not found. Is it on and plugged in?'
         : 'QZ Tray isn\'t answering. Open QZ Tray on this computer, then press Print again.');
     });
   };
