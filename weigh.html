@@ -15,10 +15,17 @@ button.ghost { background: none; color: #666; text-decoration: underline; paddin
 input { font: 18px Helvetica, Arial, sans-serif; width: 100%; box-sizing: border-box; padding: 14px; border: 2px solid #000; border-radius: 3px; }
 .card { border: 1px solid #ddd; border-radius: 6px; padding: 14px; margin: 12px 0; min-height: 44px; }
 .card b { font-weight: 500; }
+.pn { font-size: 24px; font-weight: 500; line-height: 1.2; }
+.pv { font-size: 22px; margin-top: 4px; }
+.pv span { display: inline-block; background: #000; color: #fff; border-radius: 3px; padding: 2px 10px; margin-right: 6px; }
+.ps { margin-top: 10px; font-size: 15px; }
+.ps.ok { font-size: 20px; font-weight: 500; }
 .ok { color: #0a7d2c; }
 table { width: 100%; border-collapse: collapse; margin-top: 8px; }
 td { padding: 8px 0; border-bottom: 1px solid #eee; vertical-align: top; }
 td.n { text-align: right; white-space: nowrap; font-weight: 500; }
+#listbox { display: block; margin-top: 22px; }
+#listbox[hidden] { display: none; }
 .big2 { font-size: 28px; font-weight: 500; margin-top: 6px; }
 </style></head>
 <body>
@@ -32,8 +39,8 @@ td.n { text-align: right; white-space: nowrap; font-weight: 500; }
 <div class="s" id="st"></div>
 
 <div id="prod">
-  <input id="scan" placeholder="Scan the barcode" autocomplete="off" inputmode="none">
   <div class="card" id="cur"><span class="c">Put one piece on the scale, folded in its bag as it ships, then scan its label.</span></div>
+  <input id="scan" placeholder="Scan the barcode" autocomplete="off" inputmode="none">
   <div id="listbox" hidden>
     <b id="cnt"></b>
     <table id="list"></table>
@@ -74,11 +81,23 @@ td.n { text-align: right; white-space: nowrap; font-weight: 500; }
       tr.appendChild(a); tr.appendChild(n); t.appendChild(tr);
     });
   }
+  // The piece on the scale, big: product name, then colour and size as tags, then what's happening.
+  function card(b, status, ok) {
+    var it = ITEMS[b], c = $('cur'); c.textContent = '';
+    var n = document.createElement('div'); n.className = 'pn'; n.textContent = it ? it[0] : 'Barcode ' + b + ' (not in the list, still saved)'; c.appendChild(n);
+    if (it) {
+      var v = document.createElement('div'); v.className = 'pv';
+      it[1].split(' / ').forEach(function (p) { var t = document.createElement('span'); t.textContent = p; v.appendChild(t); });
+      c.appendChild(v);
+      var w = document.createElement('div'); w.className = 'c'; w.style.marginTop = '6px';
+      w.textContent = b + ' \u00b7 ' + (it[2] ? 'Shopify has ' + it[2] + ' g now' : 'no weight in Shopify yet'); c.appendChild(w);
+    }
+    var st = document.createElement('div'); st.className = 'ps' + (ok ? ' ok' : ''); st.textContent = status; c.appendChild(st);
+    if (ok) { var nx = document.createElement('div'); nx.className = 'c'; nx.textContent = 'Take it off, then put the next piece on and scan it.'; c.appendChild(nx); }
+  }
   function save(b, g) {
     saved[b] = {g: g, at: Date.now()}; localStorage.setItem('adidemWeights', JSON.stringify(saved));
-    var it = ITEMS[b];
-    $('cur').innerHTML = '<div class="ok"></div><div class="c">Take it off, then put the next piece on and scan it.</div>';
-    $('cur').firstChild.textContent = '✓ ' + (it ? it[0] + ' · ' + it[1] : 'Barcode ' + b) + ' — ' + g + ' g saved';
+    card(b, '\u2713 ' + g + ' g saved', true);
     pending = null; draw();
   }
   function trySave() {
@@ -94,9 +113,7 @@ td.n { text-align: right; white-space: nowrap; font-weight: 500; }
     var b = $('scan').value.trim(); $('scan').value = '';
     if (!b) return;
     pending = b;
-    var it = ITEMS[b];
-    $('cur').innerHTML = '<div><b></b></div><div class="c">Waiting for a steady weight...</div>';
-    $('cur').querySelector('b').textContent = it ? it[0] + ' · ' + it[1] : 'Barcode ' + b + ' (not in the list, still saved)';
+    card(b, 'Waiting for a steady weight...', false);
     trySave();
   }
   $('scan').addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); scanned(); } });
