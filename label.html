@@ -15,7 +15,7 @@ svg { display: block; fill: #000; }
 </style></head>
 <body>
 <!-- Adidem pick-up bag label, 2.25 x 1.25 in. Opened by the Adidem bins app Print bag label button as pickup-label.html?o=15532&n=3&d=Dec%2012 . Order number, item count and date only.
-     Printing: if QZ Tray runs on this computer, the label goes straight to the barcode printer (name has "GK420d"), no print window.
+     Printing: if QZ Tray runs on this computer, the label goes straight to the barcode printer (name has "ZD410" or "GK420d"), no print window.
      Sent as ZPL with the label length set, so no blank labels. If QZ Tray isn't running, the normal print window opens (as before). -->
 <div class="l" id="l"></div>
 <p class="msg" id="msg"></p>
@@ -41,11 +41,12 @@ svg { display: block; fill: #000; }
   if (q.get('print') !== '1') return;
 
   // ---- Print: straight to the barcode printer through QZ Tray, else the normal print window ----
-  var PRINTER = 'GK420d';            // part of the printer's name: "Zebra Technologies ZTC gK420d"
+  var PRINTERS = ['ZD410', 'GK420d']; // part of the printer's name, new one first (ZD410 203 dpi replaced the GK420d, 16 Dec 2026)
+  function findPrinter() { return PRINTERS.reduce(function (p, n) { return p.catch(function () { return qz.printers.find(n); }); }, Promise.reject()); }
   var QZ_JS = 'https://cdn.jsdelivr.net/npm/qz-tray@2.2.4/qz-tray.js';
   var msg = document.getElementById('msg');
   var say = function (t) { msg.textContent = t; };
-  var fallback = function (why) { say((why || '') + 'Pick the barcode printer (GK420d) in the print window.'); window.print(); };
+  var fallback = function (why) { say((why || '') + 'Pick the barcode printer (Zebra ZD410) in the print window.'); window.print(); };
 
   // The same label in the printer's own language (ZPL), 203 dots per inch: 457 x 254 dots.
   // The label length (^LL), gap labels (^MNY), direct thermal (^MTD) and tear-off (^MMT) are set on every label,
@@ -79,7 +80,7 @@ svg { display: block; fill: #000; }
       };
     });
     var open = qz.websocket.isActive() ? Promise.resolve() : qz.websocket.connect({retries: 0, delay: 0});
-    return open.then(function () { onConnected(); return qz.printers.find(PRINTER); }).then(function (name) {
+    return open.then(function () { onConnected(); return findPrinter(); }).then(function (name) {
       return qz.print(qz.configs.create(name, {forceRaw: true, altPrinting: true}), [{type: 'raw', format: 'command', flavor: 'plain', data: labelZpl()}]).then(function () { return name; });
     });
   }
@@ -96,7 +97,7 @@ svg { display: block; fill: #000; }
       say('\u2713 Printed on ' + name + '. You can close this tab.');
     }, function (e) { if (done) return; done = true; clearTimeout(timer);
       var t = String((e && e.message) || e || '');
-      fallback(/not found|cannot find|no printer/i.test(t) ? 'Barcode printer (GK420d) not found. ' : ''); });
+      fallback(/not found|cannot find|no printer/i.test(t) ? 'Barcode printer (Zebra) not found. ' : ''); });
   };
   document.head.appendChild(s);
 })();
