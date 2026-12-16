@@ -15,6 +15,9 @@ button.ghost { background: none; color: #666; text-decoration: underline; paddin
 input { font: 18px Helvetica, Arial, sans-serif; width: 100%; box-sizing: border-box; padding: 14px; border: 2px solid #000; border-radius: 3px; }
 .card { border: 1px solid #ddd; border-radius: 6px; padding: 14px; margin: 12px 0; min-height: 44px; }
 .card b { font-weight: 500; }
+.pc { display: flex; gap: 14px; align-items: flex-start; }
+.pc img { width: 110px; height: 110px; object-fit: cover; border-radius: 4px; background: #f2f2f2; flex: none; }
+.pc .tx { flex: 1; min-width: 0; }
 .pn { font-size: 24px; font-weight: 500; line-height: 1.2; }
 .pv { font-size: 22px; margin-top: 4px; }
 .pv span { display: inline-block; background: #000; color: #fff; border-radius: 3px; padding: 2px 10px; margin-right: 6px; }
@@ -54,7 +57,7 @@ td.n { text-align: right; white-space: nowrap; font-weight: 500; }
 <p class="c" id="msg">Connecting to the scale...</p>
 <button id="go" hidden>Try again</button>
 
-<script src="weigh-items.js?v=1"></script>
+<script src="weigh-items.js?v=2"></script>
 <script>
 (function () {
   var QZ_JS = 'https://cdn.jsdelivr.net/npm/qz-tray@2.2.4/qz-tray.js';
@@ -83,7 +86,14 @@ td.n { text-align: right; white-space: nowrap; font-weight: 500; }
   }
   // The piece on the scale, big: product name, then colour and size as tags, then what's happening.
   function card(b, status, ok) {
-    var it = ITEMS[b], c = $('cur'); c.textContent = '';
+    var it = ITEMS[b], box = $('cur'); box.textContent = '';
+    var row = document.createElement('div'); row.className = 'pc'; box.appendChild(row);
+    var src = it && it[3] >= 0 ? (window.WEIGH_PHOTOS || [])[it[3]] : '';
+    if (src && /^https:\/\/cdn\.shopify\.com\//.test(src)) {
+      var im = document.createElement('img'); im.alt = ''; im.src = src + (src.indexOf('?') < 0 ? '?' : '&') + 'width=240';
+      im.onerror = function () { im.remove(); }; row.appendChild(im);
+    }
+    var c = document.createElement('div'); c.className = 'tx'; row.appendChild(c);
     var n = document.createElement('div'); n.className = 'pn'; n.textContent = it ? it[0] : 'Barcode ' + b + ' (not in the list, still saved)'; c.appendChild(n);
     if (it) {
       var v = document.createElement('div'); v.className = 'pv';
@@ -93,7 +103,7 @@ td.n { text-align: right; white-space: nowrap; font-weight: 500; }
       w.textContent = b + ' \u00b7 ' + (it[2] ? 'Shopify has ' + it[2] + ' g now' : 'no weight in Shopify yet'); c.appendChild(w);
     }
     var st = document.createElement('div'); st.className = 'ps' + (ok ? ' ok' : ''); st.textContent = status; c.appendChild(st);
-    if (ok) { var nx = document.createElement('div'); nx.className = 'c'; nx.textContent = 'Take it off, then put the next piece on and scan it.'; c.appendChild(nx); }
+    if (ok) { var nx = document.createElement('div'); nx.className = 'c'; nx.textContent = 'Take it off, then put the next piece on and scan it.'; box.appendChild(nx); }
   }
   function save(b, g) {
     saved[b] = {g: g, at: Date.now()}; localStorage.setItem('adidemWeights', JSON.stringify(saved));
