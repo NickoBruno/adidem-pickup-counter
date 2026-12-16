@@ -66,7 +66,10 @@ input::placeholder { color: var(--faint); }
 .it .h { font-size: 12px; font-weight: 400; color: var(--muted); }
 .it .q { font-size: 14.5px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .btn { display: block; width: 100%; height: 52px; margin-top: 14px; border: 0; border-radius: 14px; background: var(--ink); color: var(--bg); font: 500 16px var(--font-body); cursor: pointer; }
-.btn[hidden], #prod[hidden], #parcel[hidden] { display: none; }
+.btn[hidden], #prod[hidden], #parcel[hidden], #check[hidden] { display: none; }
+#check { margin-top: 26px; }
+#clist { padding: 4px 18px; border-radius: 16px; background: var(--panel); }
+.it .q s { color: var(--faint); font-weight: 400; margin-right: 6px; }
 .ghost { display: inline-block; margin-top: 10px; border: 0; background: none; color: var(--muted); font: 400 13px var(--font-body); text-decoration: underline; cursor: pointer; padding: 4px 2px; }
 .big2 { font-family: var(--font-title); font-size: 40px; line-height: 46px; margin-top: 6px; }
 #msg { display: flex; align-items: center; gap: 8px; min-height: 20px; margin: 18px 2px 0; font-size: 13px; color: var(--muted); }
@@ -81,7 +84,7 @@ input::placeholder { color: var(--faint); }
      (localStorage) and copied to Claude, who updates the weights in Shopify after Nicko's OK (this page never writes to Shopify).
      Parcel: the live weight in lb/oz and kg, to type into ClickShip. Names come from weigh-items.js (refresh/weigh_items.py). -->
 <h1>Weigh</h1>
-<div class="how" id="how"><span><b>1</b>Put one piece on the scale</span><span><b>2</b>Scan its label</span><span><b>3</b>Copy the list for Claude</span></div>
+<div class="how" id="how"><span><b>1</b>Put one piece on the scale</span><span><b>2</b>Scan its label</span><span><b>3</b>Send to Shopify</span></div>
 <div class="seg"><button id="mP" class="on">Products</button><button id="mB">Parcel</button></div>
 <div class="scale"><div class="w" id="w">&ndash;</div><div class="s" id="st"></div></div>
 
@@ -91,8 +94,14 @@ input::placeholder { color: var(--faint); }
   <div id="listbox" hidden>
     <div class="sec"><h2>Weighed</h2><span class="count" id="cnt"></span></div>
     <div id="list"></div>
-    <button class="btn" id="copy">Copy the list for Claude</button>
-    <button class="ghost" id="clear">Clear the list</button>
+    <button class="btn" id="send">Send to Shopify</button>
+    <button class="ghost" id="copy">Copy the list instead</button> &nbsp; <button class="ghost" id="clear">Clear the list</button>
+  </div>
+  <div id="check" hidden>
+    <div class="sec"><h2>Check before sending</h2><span class="count" id="ccnt"></span></div>
+    <div id="clist"></div>
+    <button class="btn" id="doit">Update weights</button>
+    <button class="ghost" id="back">Back</button>
   </div>
 </div>
 <div id="parcel" hidden>
@@ -102,7 +111,7 @@ input::placeholder { color: var(--faint); }
 <button class="btn" id="go" hidden>Try again</button>
 </div>
 
-<script src="weigh-items.js?v=2"></script>
+<script src="weigh-items.js?v=3"></script>
 <script>
 (function () {
   var QZ_JS = 'https://cdn.jsdelivr.net/npm/qz-tray@2.2.4/qz-tray.js';
@@ -181,6 +190,56 @@ input::placeholder { color: var(--faint); }
   $('scan').addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); scanned(); } });
   $('scan').addEventListener('input', function () { clearTimeout(idle); if ($('scan').value.trim().length >= 6) idle = setTimeout(scanned, 350); });
   document.addEventListener('click', function (e) { if (!$('prod').hidden && e.target.tagName !== 'BUTTON') $('scan').focus(); });
+  // ---- Send to Shopify (inside Shopify admin only: Apps -> Adidem Weigh). A check screen first, then one call per product. ----
+  var inShopify = typeof window.shopify !== 'undefined';
+  if (!inShopify) { $('send').textContent = 'Open from Shopify to send'; $('send').disabled = true; $('send').style.opacity = .4; }
+  function gql(query, variables) {
+    return fetch('shopify:admin/api/graphql.json', {method: 'POST', body: JSON.stringify({query: query, variables: variables || {}})})
+      .then(function (r) { return r.json(); })
+      .then(function (res) { if (res && res.errors && res.errors.length) throw new Error(res.errors[0].message); return res.data; });
+  }
+  function sendable() { return Object.keys(saved).filter(function (b) { return ITEMS[b] && ITEMS[b][4]; }); }
+  $('send').onclick = function () {
+    var keys = sendable(), t = $('clist'); t.textContent = '';
+    if (!keys.length) { say('Nothing to send: these barcodes aren\'t in Shopify\'s list.', 'bad'); return; }
+    keys.forEach(function (b) {
+      var it = ITEMS[b], row = document.createElement('div'), a = document.createElement('div'), n = document.createElement('div');
+      row.className = 'it'; row.appendChild(photo(it));
+      a.className = 't'; a.innerHTML = '<div></div><div class="h"></div>';
+      a.firstChild.textContent = it[0] + ' \u00b7 ' + it[1]; a.lastChild.textContent = it[2] ? 'Shopify has ' + it[2] + ' g now' : 'No weight in Shopify yet';
+      n.className = 'q'; n.innerHTML = '<s></s><span></span>';
+      n.firstChild.textContent = it[2] ? it[2] + ' g' : ''; n.lastChild.textContent = saved[b].g + ' g';
+      row.appendChild(a); row.appendChild(n); t.appendChild(row);
+    });
+    var skip = Object.keys(saved).length - keys.length;
+    $('ccnt').textContent = keys.length + (keys.length === 1 ? ' size' : ' sizes') + (skip ? ' \u00b7 ' + skip + ' not in Shopify, left out' : '');
+    $('doit').textContent = 'Update ' + keys.length + (keys.length === 1 ? ' weight' : ' weights') + ' in Shopify';
+    $('listbox').hidden = true; $('check').hidden = false; $('doit').disabled = false; window.scrollTo(0, $('check').offsetTop - 20);
+  };
+  $('back').onclick = function () { $('check').hidden = true; draw(); };
+  var M = 'mutation($p:ID!,$v:[ProductVariantsBulkInput!]!){productVariantsBulkUpdate(productId:$p,variants:$v){productVariants{id} userErrors{field message}}}';
+  $('doit').onclick = function () {
+    var keys = sendable(), byP = {}, done = 0, bad = [];
+    keys.forEach(function (b) { var p = ITEMS[b][5]; (byP[p] = byP[p] || []).push(b); });
+    $('doit').disabled = true; say('Updating Shopify...');
+    Object.keys(byP).reduce(function (chain, p) {
+      return chain.then(function () {
+        var bs = byP[p];
+        return gql(M, {p: 'gid://shopify/Product/' + p, v: bs.map(function (b) {
+          return {id: 'gid://shopify/ProductVariant/' + ITEMS[b][4], inventoryItem: {measurement: {weight: {value: saved[b].g, unit: 'GRAMS'}}}};
+        })}).then(function (d) {
+          var e = d && d.productVariantsBulkUpdate && d.productVariantsBulkUpdate.userErrors || [];
+          if (e.length) throw new Error(e[0].message);
+          bs.forEach(function (b) { ITEMS[b][2] = saved[b].g; delete saved[b]; done++; });
+        }).catch(function (e) { bs.forEach(function (b) { bad.push(ITEMS[b][0] + ' ' + ITEMS[b][1]); }); window.lastErr = String((e && e.message) || e); });
+      });
+    }, Promise.resolve()).then(function () {
+      localStorage.setItem('adidemWeights', JSON.stringify(saved));
+      $('check').hidden = true; draw();
+      if (!bad.length) say('Updated ' + done + (done === 1 ? ' weight' : ' weights') + ' in Shopify.', 'ok');
+      else say('Updated ' + done + '. Not updated (still in the list): ' + bad.join(', ') + ' \u2014 ' + window.lastErr, 'bad');
+    });
+  };
   $('copy').onclick = function () {
     var txt = 'Weigh list (grams, one piece each):\n' + Object.keys(saved).map(function (b) {
       var it = ITEMS[b]; return b + ' ' + saved[b].g + (it ? '  ' + it[0] + ' / ' + it[1] : '');
