@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="robots" content="noindex, nofollow"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Scale test</title>
+<style>
+body { font: 15px/1.4 Helvetica, Arial, sans-serif; color: #000; margin: 0; padding: 24px; max-width: 560px; }
+h1 { font-size: 20px; font-weight: 500; margin: 0 0 4px; }
+.c { color: #666; font-size: 13px; }
+.w { font-size: 64px; font-weight: 500; letter-spacing: -1px; margin: 28px 0 4px; font-variant-numeric: tabular-nums; }
+.s { font-size: 15px; min-height: 22px; }
+button { font: 500 16px Helvetica, Arial, sans-serif; background: #000; color: #fff; border: 0; border-radius: 3px; padding: 14px 18px; width: 100%; cursor: pointer; margin-top: 24px; }
+</style></head>
+<body>
+<!-- Adidem scale test (16 Dec 2026): reads the Dymo M25 USB scale through QZ Tray (HID) on the iMac and shows the live weight.
+     First step towards a Weigh page (product weights into Shopify, and parcel weights). Same QZ certificate as product-labels.html. -->
+<h1>Scale test</h1>
+<p class="c">Dymo M25 on this computer, through QZ Tray. Put something on the scale.</p>
+<div class="w" id="w">&ndash;</div>
+<div class="s" id="st"></div>
+<p class="c" id="msg">Connecting to QZ Tray...</p>
+<button id="go" hidden>Try again</button>
+<script>
+(function () {
+  var QZ_JS = 'https://cdn.jsdelivr.net/npm/qz-tray@2.2.4/qz-tray.js';
+  var QZ_CERT = "-----BEGIN CERTIFICATE-----\nMIIDBDCCAewCCQDqXZHm9koumjANBgkqhkiG9w0BAQsFADBEMRowGAYDVQQDDBFB\nZGlkZW0gYmFnIGxhYmVsczEZMBcGA1UECgwQQWRpZGVtIEFzdGVyaXNrczELMAkG\nA1UEBhMCQ0EwHhcNMjYxMjE0MTk0MzQzWhcNMzYxMjExMTk0MzQzWjBEMRowGAYD\nVQQDDBFBZGlkZW0gYmFnIGxhYmVsczEZMBcGA1UECgwQQWRpZGVtIEFzdGVyaXNr\nczELMAkGA1UEBhMCQ0EwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQD2\nWCFXQNuPWyh9nK7fXjObq9P+EsqTg/2RaceswResO9wPJROMxT/3ISvf/8jTMDqo\nZ7JmNSQYCUGEN8/lIlI55Zcc5w+oSFyyvWlxQJyRoRJJkkX+K16Hht1RUTJFA+h4\nwB15B8jgdYxqwyb4uEpq4hWaAGokbqoa+FFeDSPnYBGGQ97qoblvUOKxkXv6EXQO\nKNt8NKyCz4tyvwkHK7XWxmlh2oHED9X/NhuqeCw3p/k7OZElpk7vWiWQWgbtKdnu\n4TwcemuKXT+1LorVBUfPxKs5WfYJ3GplT2UFwbM/iC/tV/3giAl879gv84ek0F0p\nDlFEde6zM4uD5InqvFoLAgMBAAEwDQYJKoZIhvcNAQELBQADggEBABwVNH7fpeYg\na9p6yt2hWUow9B0coJNw7QjXsWu8y+4d7m9i6fLHDfsvv5DmQrN5kbab8ojAy118\nkoupXbPO7AumvshfjSmudBEUYbDnf8O1eIxWlCl+Wgbul3CsQt8ZBpFARWaJxUah\nBpAStmNK5hZ7Mb9Zz42NJo917CZCFgfRyWQo/cms4A+4GC9nmzt/ttUNjn21kXaW\nEp8aY3Yd8ATWXdJ90jYM6bbCdlcGNQ3EpgCpa31vQpZSLpz7XAYiiLNO6o6OXvt1\niED3HEIfKhTiPhh00u3lM13R7q2biLRmBQE1+swFmh4m5dt9y2hxcSCIH+hOR1aa\nn3DkWTekwto=\n-----END CERTIFICATE-----\n";
+  var QZ_KEY = 'MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQD2WCFXQNuPWyh9nK7fXjObq9P+EsqTg/2RaceswResO9wPJROMxT/3ISvf/8jTMDqoZ7JmNSQYCUGEN8/lIlI55Zcc5w+oSFyyvWlxQJyRoRJJkkX+K16Hht1RUTJFA+h4wB15B8jgdYxqwyb4uEpq4hWaAGokbqoa+FFeDSPnYBGGQ97qoblvUOKxkXv6EXQOKNt8NKyCz4tyvwkHK7XWxmlh2oHED9X/NhuqeCw3p/k7OZElpk7vWiWQWgbtKdnu4TwcemuKXT+1LorVBUfPxKs5WfYJ3GplT2UFwbM/iC/tV/3giAl879gv84ek0F0pDlFEde6zM4uD5InqvFoLAgMBAAECggEBAKInQtMPYzcK9y0v7MAlXu0yftm4ftX5RPjp20Cw3adGw8TIUAUSdddzY1EQKp4xGftuPrUed8LGnPSuVE9sdxmbMgwZYGoSL8qL+ZNNx4Hot4PsH9x9qbymHpp/Swq41tZdB0l6wVRWq/Y+vTFtBbczWKrFaRjQK3KTT+QL3D1Y6bPMcdqPxeQYOPZrJTW2cxuhnZ5NEd3qh66tsJKcaKLw0+DVYw1ZwM8HlNUBJGHQSSqSfe0CJHCjz+vwKxANR2BeSJ8zFL/CEDHoxWOOpZBIGBKh5WMK/WJxATIDKy9ky/69lq513X90CUDgtG87N8+nncA5DNbVYHr/HZErXtkCgYEA/Gqbl42tcqX4sksSy0u/DX8tQaaf0bZ1S8cYR9WyygtEz142p5yFnaVIxkUFStE25yxgP4Vvvkeat/ijmidbR3PM9qmbvLMvZb8CR4zRk2yAFNeSsTH54aMA3c7drO9AP11tkjwIeMJKIXmMgB3vArHk1CdfmFj2DronEfB6720CgYEA+dd0GDQA96EsrCaL0a0wwRFtKgtao12xdKmhqt9fEFeeTpLKrlZMJvucYOxUaVTlWnabOCWao3Zd7hh2dwaej6VyOqzR8sDxwstT0bKObvsFolvnU2+lhuq0h3gwjWMNI+oaEIPcwIKeTbMV3rePu5G7vL4AyJasgrDCU1TfbFcCgYAyK3ZVfyF0Yiy2M1m+8oU8x4RVQisN4bgaoa3fyUfKBMdeeBlg4yljlhCK5/kPT9obxKQ0u+7j4RONcWwDHcN0xj184WVE8lB/ZqGrWv/kz3H9soNDmO1TvbRUYeOJldwtPAKlSC1e4y8czC3y4QA6huU2jcTgYP43GyTc2fF1WQKBgH/cp+mLE8OnlLk1sPDJ9d2ZEYkm7mgVFzBhb/+G+Zvfe4Ey1s+KEscQleN0j26oqAg4ExAVDqMBfOjRVC9uD8/sGB23PGtEG3ZZoLf87bAWf7er2SN2S/xUObfq5s41FxB+SoCRO3S6ZFHXiSXGQ6T23GGny7bchcUMuSb0lLNZAoGBAJn2ZOHI3YjuOWxqZw0n76vCkr853dnfQXHSzTCflNUNaEcvNMAKWzOkDm10mUBVqoSh9nTZk3nbXV8m+Mj1bxX2RN1EuAFycsUJUZ/bG9UnECIzOCD0ry3iSzkxy4kJZRCoW4MHAfyokGS06Zr76jYuBF1Zg98Q168mcpUwczVG';
+  var $ = function (id) { return document.getElementById(id); };
+  var say = function (t) { $('msg').textContent = t; };
+  var dev = null, timer = null;
+
+  function sign() {
+    var qz = window.qz;
+    qz.security.setCertificatePromise(function (resolve) { resolve(QZ_CERT); });
+    qz.security.setSignaturePromise(function (toSign) {
+      return function (resolve, reject) {
+        var der = Uint8Array.from(atob(QZ_KEY), function (c) { return c.charCodeAt(0); });
+        crypto.subtle.importKey('pkcs8', der, {name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-1'}, false, ['sign'])
+          .then(function (k) { return crypto.subtle.sign('RSASSA-PKCS1-v1_5', k, new TextEncoder().encode(toSign)); })
+          .then(function (sig) { resolve(btoa(String.fromCharCode.apply(null, new Uint8Array(sig)))); }, reject);
+      };
+    });
+  }
+
+  // Dymo report, 6 bytes: [report id, status, unit, scale exponent, weight low, weight high].
+  // status 2 = zero, 3 = settling, 4 = steady, 5 = below zero, 6 = too heavy; unit 2 = grams, 11 = ounces.
+  function parse(hex) {
+    var b = (hex || []).map(function (h) { return parseInt(h, 16); });
+    if (b.length < 6) return null;
+    var exp = b[3] > 127 ? b[3] - 256 : b[3], raw = (b[4] + b[5] * 256) * Math.pow(10, exp);
+    var g = b[2] === 11 ? raw * 28.3495 : raw;
+    if (b[1] === 5) g = -g;
+    return {status: b[1], g: b[1] === 2 ? 0 : g, unit: b[2] === 11 ? 'oz' : 'g', raw: raw};
+  }
+
+  function show(r) {
+    if (!r) return;
+    if (r.status === 6) { $('w').textContent = 'Too heavy'; $('st').textContent = 'Over 25 lb / 11 kg'; return; }
+    var g = Math.round(r.g), kg = (r.g / 1000).toFixed(3), oz = (r.g / 28.3495).toFixed(1);
+    $('w').textContent = g + ' g';
+    $('st').textContent = (r.status === 3 ? 'Settling... ' : r.status === 4 ? '\u2713 Steady \u00b7 ' : '') + kg + ' kg \u00b7 ' + oz + ' oz' +
+      (r.unit === 'oz' ? ' (scale is set to oz; it still works)' : '');
+  }
+
+  function read() {
+    window.qz.hid.readData({vendorId: dev.vendorId, productId: dev.productId, responseSize: 6}).then(function (d) {
+      show(parse(d)); say('Reading ' + (dev.product || 'the scale') + ' live.');
+    }, function (e) { stop('Lost the scale (' + ((e && e.message) || e) + '). Is it on? Dymo scales switch off after a few minutes.'); });
+  }
+
+  function stop(t) { clearInterval(timer); timer = null; say(t); $('go').hidden = false; }
+
+  function start() {
+    $('go').hidden = true; say('Connecting to QZ Tray...');
+    var qz = window.qz, open = qz.websocket.isActive() ? Promise.resolve() : qz.websocket.connect({retries: 0, delay: 0});
+    open.then(function () { return qz.hid.listDevices(); }).then(function (list) {
+      dev = (list || []).filter(function (d) { return /^(0x)?0*922$/i.test(String(d.vendorId)); })[0];
+      if (!dev) throw new Error('nodymo:' + (list || []).map(function (d) { return (d.product || '?') + ' ' + d.vendorId + ':' + d.productId; }).join(', '));
+      return qz.hid.claimDevice({vendorId: dev.vendorId, productId: dev.productId});
+    }).then(function () {
+      say('Found ' + (dev.product || 'the Dymo scale') + '.'); read(); timer = setInterval(read, 400);
+    }, function (e) {
+      var t = String((e && e.message) || e || '');
+      stop(/^nodymo:/.test(t) ? 'No Dymo scale found. Is it plugged in by USB and switched on? (USB devices seen: ' + (t.slice(7) || 'none') + ')'
+        : /websocket|connect|closed|unable/i.test(t) ? 'QZ Tray isn\'t answering. Open QZ Tray on this computer, then press Try again.'
+        : 'Couldn\'t read the scale: ' + t);
+    });
+  }
+
+  $('go').onclick = function () {
+    var qz = window.qz;
+    if (dev) qz.hid.releaseDevice({vendorId: dev.vendorId, productId: dev.productId}).then(start, start); else start();
+  };
+  var s = document.createElement('script'); s.src = QZ_JS;
+  s.onload = function () { sign(); start(); };
+  s.onerror = function () { say('Could not load QZ Tray\'s page code. Check the internet and reload.'); };
+  document.head.appendChild(s);
+})();
+</script>
+</body></html>
