@@ -70,9 +70,17 @@ button { font: 500 16px Helvetica, Arial, sans-serif; background: #000; color: #
   function start() {
     $('go').hidden = true; say('Connecting to QZ Tray...');
     var qz = window.qz, open = qz.websocket.isActive() ? Promise.resolve() : qz.websocket.connect({retries: 0, delay: 0});
+    var seen = '';
+    // Dymo's USB vendor id is 0922 (M25 is 0922:8004). Match the id or the name; if the list hides it, try the known ids directly.
+    var tryIds = function (ids) {
+      if (!ids.length) throw new Error('nodymo:' + seen);
+      var d = {vendorId: '0x0922', productId: ids[0], product: 'Dymo scale'};
+      return qz.hid.claimDevice(d).then(function () { dev = d; }, function () { return tryIds(ids.slice(1)); });
+    };
     open.then(function () { return qz.hid.listDevices(); }).then(function (list) {
-      dev = (list || []).filter(function (d) { return /^(0x)?0*922$/i.test(String(d.vendorId)); })[0];
-      if (!dev) throw new Error('nodymo:' + (list || []).map(function (d) { return (d.product || '?') + ' ' + d.vendorId + ':' + d.productId; }).join(', '));
+      seen = (list || []).map(function (d) { return (d.product || '?') + ' ' + d.vendorId + ':' + d.productId; }).join(', ');
+      dev = (list || []).filter(function (d) { return /^(0x)?0*922$/i.test(String(d.vendorId)) || /scale|m25|dymo/i.test(d.product || '') || /dymo/i.test(d.manufacturer || ''); })[0];
+      if (!dev) return tryIds(['0x8004', '0x8003', '0x8009', '0x8001']);
       return qz.hid.claimDevice({vendorId: dev.vendorId, productId: dev.productId});
     }).then(function () {
       say('Found ' + (dev.product || 'the Dymo scale') + '.'); read(); timer = setInterval(read, 400);
