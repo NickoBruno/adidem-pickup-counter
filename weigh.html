@@ -140,8 +140,8 @@ input::placeholder { color: var(--faint); }
       row.className = 'it'; row.appendChild(photo(it));
       a.className = 't'; a.innerHTML = '<div></div><div class="h"></div>';
       a.firstChild.textContent = it ? it[0] + ' · ' + it[1] : 'Barcode ' + b;
-      a.lastChild.textContent = b + (it && it[2] ? ' · Shopify has ' + it[2] + ' g' : ' · no weight in Shopify yet');
-      n.className = 'q'; n.textContent = saved[b].g + ' g';
+      a.lastChild.textContent = b + (it && it[2] ? ' · Shopify has ' + kgs(it[2]) : ' · no weight in Shopify yet');
+      n.className = 'q'; n.textContent = kgs(saved[b].g);
       row.appendChild(a); row.appendChild(n); t.appendChild(row);
     });
   }
@@ -161,14 +161,14 @@ input::placeholder { color: var(--faint); }
       it[1].split(' / ').forEach(function (p) { var t = document.createElement('span'); t.textContent = p; v.appendChild(t); });
       c.appendChild(v);
       var w = document.createElement('div'); w.className = 'c'; w.style.marginTop = '6px';
-      w.textContent = b + ' \u00b7 ' + (it[2] ? 'Shopify has ' + it[2] + ' g now' : 'no weight in Shopify yet'); c.appendChild(w);
+      w.textContent = b + ' \u00b7 ' + (it[2] ? 'Shopify has ' + kgs(it[2]) + ' now' : 'no weight in Shopify yet'); c.appendChild(w);
     }
     var st = document.createElement('div'); st.className = 'ps' + (ok ? ' ok' : ''); st.textContent = status; c.appendChild(st);
     if (ok) { var nx = document.createElement('div'); nx.className = 'nx'; nx.textContent = 'Take it off, then put the next piece on and scan it.'; box.appendChild(nx); }
   }
   function save(b, g) {
     saved[b] = {g: g, at: Date.now()}; localStorage.setItem('adidemWeights', JSON.stringify(saved));
-    card(b, g + ' g saved', true);
+    card(b, kgs(g) + ' saved', true);
     pending = null; draw();
   }
   function trySave() {
@@ -198,6 +198,9 @@ input::placeholder { color: var(--faint); }
       .then(function (r) { return r.json(); })
       .then(function (res) { if (res && res.errors && res.errors.length) throw new Error(res.errors[0].message); return res.data; });
   }
+  // Weights go to Shopify in kilograms (Nicko, 16 Dec 2026: factories give kg per item). The scale reads grams (2 g steps).
+  function kg(g) { return Math.round(g) / 1000; }
+  function kgs(g) { return kg(g).toFixed(3) + ' kg'; }
   function sendable() { return Object.keys(saved).filter(function (b) { return ITEMS[b] && ITEMS[b][4]; }); }
   $('send').onclick = function () {
     var keys = sendable(), t = $('clist'); t.textContent = '';
@@ -206,9 +209,9 @@ input::placeholder { color: var(--faint); }
       var it = ITEMS[b], row = document.createElement('div'), a = document.createElement('div'), n = document.createElement('div');
       row.className = 'it'; row.appendChild(photo(it));
       a.className = 't'; a.innerHTML = '<div></div><div class="h"></div>';
-      a.firstChild.textContent = it[0] + ' \u00b7 ' + it[1]; a.lastChild.textContent = it[2] ? 'Shopify has ' + it[2] + ' g now' : 'No weight in Shopify yet';
+      a.firstChild.textContent = it[0] + ' \u00b7 ' + it[1]; a.lastChild.textContent = it[2] ? 'Shopify has ' + kgs(it[2]) + ' now' : 'No weight in Shopify yet';
       n.className = 'q'; n.innerHTML = '<s></s><span></span>';
-      n.firstChild.textContent = it[2] ? it[2] + ' g' : ''; n.lastChild.textContent = saved[b].g + ' g';
+      n.firstChild.textContent = it[2] ? kgs(it[2]) : ''; n.lastChild.textContent = kgs(saved[b].g);
       row.appendChild(a); row.appendChild(n); t.appendChild(row);
     });
     var skip = Object.keys(saved).length - keys.length;
@@ -226,7 +229,7 @@ input::placeholder { color: var(--faint); }
       return chain.then(function () {
         var bs = byP[p];
         return gql(M, {p: 'gid://shopify/Product/' + p, v: bs.map(function (b) {
-          return {id: 'gid://shopify/ProductVariant/' + ITEMS[b][4], inventoryItem: {measurement: {weight: {value: saved[b].g, unit: 'GRAMS'}}}};
+          return {id: 'gid://shopify/ProductVariant/' + ITEMS[b][4], inventoryItem: {measurement: {weight: {value: kg(saved[b].g), unit: 'KILOGRAMS'}}}};
         })}).then(function (d) {
           var e = d && d.productVariantsBulkUpdate && d.productVariantsBulkUpdate.userErrors || [];
           if (e.length) throw new Error(e[0].message);
@@ -278,7 +281,7 @@ input::placeholder { color: var(--faint); }
     now = r;
     if (r.status === 6) { $('w').textContent = 'Too heavy'; $('st').textContent = 'Over 25 lb / 11 kg'; return; }
     var g = Math.round(r.g), lbs = r.g / 453.592, lb = Math.floor(lbs), oz = ((lbs - lb) * 16).toFixed(1);
-    $('w').textContent = g + ' g';
+    $('w').textContent = (Math.max(g, 0) / 1000).toFixed(3) + ' kg';
     $('st').textContent = r.status === 3 ? 'Settling' : r.status === 4 ? 'Steady' : r.status === 2 ? 'Empty' : '';
     $('st').className = 's' + (r.status === 4 ? ' ok' : r.status === 3 ? ' warn' : '');
     $('lb').textContent = lb + ' lb ' + oz + ' oz';
