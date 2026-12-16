@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="robots" content="noindex, nofollow"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Weigh</title>
+<style>
+body { font: 15px/1.4 Helvetica, Arial, sans-serif; color: #000; margin: 0; padding: 24px; max-width: 620px; }
+h1 { font-size: 20px; font-weight: 500; margin: 0 0 12px; }
+.c { color: #666; font-size: 13px; }
+.seg { display: flex; gap: 6px; margin-bottom: 18px; }
+.seg button { flex: 1; background: #eee; color: #000; }
+.seg button.on { background: #000; color: #fff; }
+.w { font-size: 64px; font-weight: 500; letter-spacing: -1px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.s { font-size: 15px; min-height: 22px; margin-bottom: 18px; }
+button { font: 500 16px Helvetica, Arial, sans-serif; background: #000; color: #fff; border: 0; border-radius: 3px; padding: 14px 18px; cursor: pointer; }
+button.wide { width: 100%; margin-top: 12px; }
+button.ghost { background: none; color: #666; text-decoration: underline; padding: 8px 0; font-size: 14px; }
+input { font: 18px Helvetica, Arial, sans-serif; width: 100%; box-sizing: border-box; padding: 14px; border: 2px solid #000; border-radius: 3px; }
+.card { border: 1px solid #ddd; border-radius: 6px; padding: 14px; margin: 12px 0; min-height: 44px; }
+.card b { font-weight: 500; }
+.ok { color: #0a7d2c; }
+table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+td { padding: 8px 0; border-bottom: 1px solid #eee; vertical-align: top; }
+td.n { text-align: right; white-space: nowrap; font-weight: 500; }
+.big2 { font-size: 28px; font-weight: 500; margin-top: 6px; }
+</style></head>
+<body>
+<!-- Adidem Weigh page (16 Dec 2026), on the iMac with the Dymo M25 (USB) through QZ Tray.
+     Products: scan a piece's barcode with it on the scale; its steady weight is saved for that size. The list is kept in this browser
+     (localStorage) and copied to Claude, who updates the weights in Shopify after Nicko's OK (this page never writes to Shopify).
+     Parcel: the live weight in lb/oz and kg, to type into ClickShip. Names come from weigh-items.js (refresh/weigh_items.py). -->
+<h1>Weigh</h1>
+<div class="seg"><button id="mP" class="on">Products</button><button id="mB">Parcel</button></div>
+<div class="w" id="w">&ndash;</div>
+<div class="s" id="st"></div>
+
+<div id="prod">
+  <input id="scan" placeholder="Scan the barcode" autocomplete="off" inputmode="none">
+  <div class="card" id="cur"><span class="c">Put one piece on the scale, folded in its bag as it ships, then scan its label.</span></div>
+  <div id="listbox" hidden>
+    <b id="cnt"></b>
+    <table id="list"></table>
+    <button class="wide" id="copy">Copy the list for Claude</button>
+    <button class="ghost" id="clear">Clear the list</button>
+  </div>
+</div>
+<div id="parcel" hidden>
+  <div class="card"><span class="c">Put the packed box on the scale. Type this into ClickShip:</span><div class="big2" id="lb">&ndash;</div><div class="c" id="kg"></div></div>
+</div>
+<p class="c" id="msg">Connecting to the scale...</p>
+<button id="go" hidden>Try again</button>
+
+<script src="weigh-items.js?v=1"></script>
+<script>
+(function () {
+  var QZ_JS = 'https://cdn.jsdelivr.net/npm/qz-tray@2.2.4/qz-tray.js';
+  var QZ_CERT = "-----BEGIN CERTIFICATE-----\nMIIDBDCCAewCCQDqXZHm9koumjANBgkqhkiG9w0BAQsFADBEMRowGAYDVQQDDBFB\nZGlkZW0gYmFnIGxhYmVsczEZMBcGA1UECgwQQWRpZGVtIEFzdGVyaXNrczELMAkG\nA1UEBhMCQ0EwHhcNMjYxMjE0MTk0MzQzWhcNMzYxMjExMTk0MzQzWjBEMRowGAYD\nVQQDDBFBZGlkZW0gYmFnIGxhYmVsczEZMBcGA1UECgwQQWRpZGVtIEFzdGVyaXNr\nczELMAkGA1UEBhMCQ0EwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQD2\nWCFXQNuPWyh9nK7fXjObq9P+EsqTg/2RaceswResO9wPJROMxT/3ISvf/8jTMDqo\nZ7JmNSQYCUGEN8/lIlI55Zcc5w+oSFyyvWlxQJyRoRJJkkX+K16Hht1RUTJFA+h4\nwB15B8jgdYxqwyb4uEpq4hWaAGokbqoa+FFeDSPnYBGGQ97qoblvUOKxkXv6EXQO\nKNt8NKyCz4tyvwkHK7XWxmlh2oHED9X/NhuqeCw3p/k7OZElpk7vWiWQWgbtKdnu\n4TwcemuKXT+1LorVBUfPxKs5WfYJ3GplT2UFwbM/iC/tV/3giAl879gv84ek0F0p\nDlFEde6zM4uD5InqvFoLAgMBAAEwDQYJKoZIhvcNAQELBQADggEBABwVNH7fpeYg\na9p6yt2hWUow9B0coJNw7QjXsWu8y+4d7m9i6fLHDfsvv5DmQrN5kbab8ojAy118\nkoupXbPO7AumvshfjSmudBEUYbDnf8O1eIxWlCl+Wgbul3CsQt8ZBpFARWaJxUah\nBpAStmNK5hZ7Mb9Zz42NJo917CZCFgfRyWQo/cms4A+4GC9nmzt/ttUNjn21kXaW\nEp8aY3Yd8ATWXdJ90jYM6bbCdlcGNQ3EpgCpa31vQpZSLpz7XAYiiLNO6o6OXvt1\niED3HEIfKhTiPhh00u3lM13R7q2biLRmBQE1+swFmh4m5dt9y2hxcSCIH+hOR1aa\nn3DkWTekwto=\n-----END CERTIFICATE-----\n";
+  var QZ_KEY = 'MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQD2WCFXQNuPWyh9nK7fXjObq9P+EsqTg/2RaceswResO9wPJROMxT/3ISvf/8jTMDqoZ7JmNSQYCUGEN8/lIlI55Zcc5w+oSFyyvWlxQJyRoRJJkkX+K16Hht1RUTJFA+h4wB15B8jgdYxqwyb4uEpq4hWaAGokbqoa+FFeDSPnYBGGQ97qoblvUOKxkXv6EXQOKNt8NKyCz4tyvwkHK7XWxmlh2oHED9X/NhuqeCw3p/k7OZElpk7vWiWQWgbtKdnu4TwcemuKXT+1LorVBUfPxKs5WfYJ3GplT2UFwbM/iC/tV/3giAl879gv84ek0F0pDlFEde6zM4uD5InqvFoLAgMBAAECggEBAKInQtMPYzcK9y0v7MAlXu0yftm4ftX5RPjp20Cw3adGw8TIUAUSdddzY1EQKp4xGftuPrUed8LGnPSuVE9sdxmbMgwZYGoSL8qL+ZNNx4Hot4PsH9x9qbymHpp/Swq41tZdB0l6wVRWq/Y+vTFtBbczWKrFaRjQK3KTT+QL3D1Y6bPMcdqPxeQYOPZrJTW2cxuhnZ5NEd3qh66tsJKcaKLw0+DVYw1ZwM8HlNUBJGHQSSqSfe0CJHCjz+vwKxANR2BeSJ8zFL/CEDHoxWOOpZBIGBKh5WMK/WJxATIDKy9ky/69lq513X90CUDgtG87N8+nncA5DNbVYHr/HZErXtkCgYEA/Gqbl42tcqX4sksSy0u/DX8tQaaf0bZ1S8cYR9WyygtEz142p5yFnaVIxkUFStE25yxgP4Vvvkeat/ijmidbR3PM9qmbvLMvZb8CR4zRk2yAFNeSsTH54aMA3c7drO9AP11tkjwIeMJKIXmMgB3vArHk1CdfmFj2DronEfB6720CgYEA+dd0GDQA96EsrCaL0a0wwRFtKgtao12xdKmhqt9fEFeeTpLKrlZMJvucYOxUaVTlWnabOCWao3Zd7hh2dwaej6VyOqzR8sDxwstT0bKObvsFolvnU2+lhuq0h3gwjWMNI+oaEIPcwIKeTbMV3rePu5G7vL4AyJasgrDCU1TfbFcCgYAyK3ZVfyF0Yiy2M1m+8oU8x4RVQisN4bgaoa3fyUfKBMdeeBlg4yljlhCK5/kPT9obxKQ0u+7j4RONcWwDHcN0xj184WVE8lB/ZqGrWv/kz3H9soNDmO1TvbRUYeOJldwtPAKlSC1e4y8czC3y4QA6huU2jcTgYP43GyTc2fF1WQKBgH/cp+mLE8OnlLk1sPDJ9d2ZEYkm7mgVFzBhb/+G+Zvfe4Ey1s+KEscQleN0j26oqAg4ExAVDqMBfOjRVC9uD8/sGB23PGtEG3ZZoLf87bAWf7er2SN2S/xUObfq5s41FxB+SoCRO3S6ZFHXiSXGQ6T23GGny7bchcUMuSb0lLNZAoGBAJn2ZOHI3YjuOWxqZw0n76vCkr853dnfQXHSzTCflNUNaEcvNMAKWzOkDm10mUBVqoSh9nTZk3nbXV8m+Mj1bxX2RN1EuAFycsUJUZ/bG9UnECIzOCD0ry3iSzkxy4kJZRCoW4MHAfyokGS06Zr76jYuBF1Zg98Q168mcpUwczVG';
+  var $ = function (id) { return document.getElementById(id); };
+  var say = function (t) { $('msg').textContent = t; };
+  var ITEMS = window.WEIGH_ITEMS || {};
+  var dev = null, timer = null, now = null, pending = null;
+  var saved = JSON.parse(localStorage.getItem('adidemWeights') || '{}');   // barcode -> {g, at}
+
+  // ---- the list ----
+  function draw() {
+    var keys = Object.keys(saved).sort(function (a, b) { return saved[b].at - saved[a].at; });
+    $('listbox').hidden = !keys.length;
+    $('cnt').textContent = keys.length + (keys.length === 1 ? ' size weighed' : ' sizes weighed');
+    var t = $('list'); t.textContent = '';
+    keys.forEach(function (b) {
+      var it = ITEMS[b], tr = document.createElement('tr'), a = document.createElement('td'), n = document.createElement('td');
+      a.innerHTML = '<div></div><div class="c"></div>';
+      a.firstChild.textContent = it ? it[0] + ' · ' + it[1] : 'Barcode ' + b;
+      a.lastChild.textContent = b + (it && it[2] ? ' · Shopify now ' + it[2] + ' g' : ' · no weight in Shopify yet');
+      n.className = 'n'; n.textContent = saved[b].g + ' g';
+      tr.appendChild(a); tr.appendChild(n); t.appendChild(tr);
+    });
+  }
+  function save(b, g) {
+    saved[b] = {g: g, at: Date.now()}; localStorage.setItem('adidemWeights', JSON.stringify(saved));
+    var it = ITEMS[b];
+    $('cur').innerHTML = '<div class="ok"></div><div class="c">Take it off, then put the next piece on and scan it.</div>';
+    $('cur').firstChild.textContent = '✓ ' + (it ? it[0] + ' · ' + it[1] : 'Barcode ' + b) + ' — ' + g + ' g saved';
+    pending = null; draw();
+  }
+  function trySave() {
+    if (!pending || !now || now.status !== 4) return;
+    var g = Math.round(now.g);
+    if (g < 5) return;
+    save(pending, g);
+  }
+  $('scan').addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter') return;
+    var b = $('scan').value.trim(); $('scan').value = '';
+    if (!b) return;
+    pending = b;
+    var it = ITEMS[b];
+    $('cur').innerHTML = '<div><b></b></div><div class="c">Waiting for a steady weight...</div>';
+    $('cur').querySelector('b').textContent = it ? it[0] + ' · ' + it[1] : 'Barcode ' + b + ' (not in the list, still saved)';
+    trySave();
+  });
+  document.addEventListener('click', function (e) { if (!$('prod').hidden && e.target.tagName !== 'BUTTON') $('scan').focus(); });
+  $('copy').onclick = function () {
+    var txt = 'Weigh list (grams, one piece each):\n' + Object.keys(saved).map(function (b) {
+      var it = ITEMS[b]; return b + ' ' + saved[b].g + (it ? '  ' + it[0] + ' / ' + it[1] : '');
+    }).join('\n');
+    navigator.clipboard.writeText(txt).then(function () { say('✓ Copied. Paste it to Claude to update Shopify.'); },
+      function () { say('Couldn\'t copy. Select the list and copy it by hand.'); });
+  };
+  $('clear').onclick = function () { if (confirm('Clear the list on this computer?')) { saved = {}; localStorage.removeItem('adidemWeights'); draw(); } };
+  function mode(p) { $('prod').hidden = !p; $('parcel').hidden = p; $('mP').className = p ? 'on' : ''; $('mB').className = p ? '' : 'on'; if (p) $('scan').focus(); }
+  $('mP').onclick = function () { mode(true); }; $('mB').onclick = function () { mode(false); };
+
+  // ---- the scale (Dymo M25 through QZ Tray) ----
+  function sign() {
+    var qz = window.qz;
+    qz.security.setCertificatePromise(function (resolve) { resolve(QZ_CERT); });
+    qz.security.setSignaturePromise(function (toSign) {
+      return function (resolve, reject) {
+        var der = Uint8Array.from(atob(QZ_KEY), function (c) { return c.charCodeAt(0); });
+        crypto.subtle.importKey('pkcs8', der, {name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-1'}, false, ['sign'])
+          .then(function (k) { return crypto.subtle.sign('RSASSA-PKCS1-v1_5', k, new TextEncoder().encode(toSign)); })
+          .then(function (sig) { resolve(btoa(String.fromCharCode.apply(null, new Uint8Array(sig)))); }, reject);
+      };
+    });
+  }
+  // Dymo report: [id, status, unit, exponent, low, high]; status 2 zero, 3 settling, 4 steady, 5 below zero, 6 too heavy; unit 2 g, 11 oz.
+  function parse(hex) {
+    var b = (hex || []).map(function (h) { return parseInt(h, 16); });
+    if (b.length < 6) return null;
+    var exp = b[3] > 127 ? b[3] - 256 : b[3], raw = (b[4] + b[5] * 256) * Math.pow(10, exp);
+    var g = b[2] === 11 ? raw * 28.3495 : raw;
+    if (b[1] === 5) g = -g;
+    return {status: b[1], g: b[1] === 2 ? 0 : g};
+  }
+  function show(r) {
+    if (!r) return;
+    now = r;
+    if (r.status === 6) { $('w').textContent = 'Too heavy'; $('st').textContent = 'Over 25 lb / 11 kg'; return; }
+    var g = Math.round(r.g), lbs = r.g / 453.592, lb = Math.floor(lbs), oz = ((lbs - lb) * 16).toFixed(1);
+    $('w').textContent = g + ' g';
+    $('st').textContent = r.status === 3 ? 'Settling...' : r.status === 4 ? '✓ Steady' : r.status === 2 ? 'Empty' : '';
+    $('lb').textContent = lb + ' lb ' + oz + ' oz';
+    $('kg').textContent = (r.g / 1000).toFixed(3) + ' kg · ' + (r.g / 28.3495).toFixed(1) + ' oz in all';
+    trySave();
+  }
+  function read() {
+    window.qz.hid.readData({vendorId: dev.vendorId, productId: dev.productId, responseSize: 6}).then(function (d) {
+      show(parse(d)); say('Scale connected.');
+    }, function () { stop('Lost the scale. Is it on? Dymo scales switch off after a few minutes. Turn it on, then press Try again.'); });
+  }
+  function stop(t) { clearInterval(timer); timer = null; now = null; say(t); $('go').hidden = false; $('w').textContent = '–'; $('st').textContent = ''; }
+  function start() {
+    $('go').hidden = true; say('Connecting to the scale...');
+    var qz = window.qz, open = qz.websocket.isActive() ? Promise.resolve() : qz.websocket.connect({retries: 0, delay: 0}), seen = '';
+    var tryIds = function (ids) {
+      if (!ids.length) throw new Error('nodymo:' + seen);
+      var d = {vendorId: '0x0922', productId: ids[0]};
+      return qz.hid.claimDevice(d).then(function () { dev = d; }, function () { return tryIds(ids.slice(1)); });
+    };
+    open.then(function () { return qz.hid.listDevices(); }).then(function (list) {
+      seen = (list || []).map(function (d) { return (d.product || '?') + ' ' + d.vendorId + ':' + d.productId; }).join(', ');
+      dev = (list || []).filter(function (d) { return /^(0x)?0*922$/i.test(String(d.vendorId)) || /scale|m25|dymo/i.test(d.product || '') || /dymo/i.test(d.manufacturer || ''); })[0];
+      if (!dev) return tryIds(['0x8004', '0x8003', '0x8009', '0x8001']);
+      return qz.hid.claimDevice({vendorId: dev.vendorId, productId: dev.productId});
+    }).then(function () { read(); timer = setInterval(read, 400); }, function (e) {
+      var t = String((e && e.message) || e || '');
+      stop(/^nodymo:/.test(t) ? 'No Dymo scale found. Plug it into the iMac by USB, switch it on, then press Try again.'
+        : /websocket|connect|closed|unable/i.test(t) ? 'QZ Tray isn\'t answering. Open QZ Tray on this computer, then press Try again.'
+        : 'Couldn\'t read the scale: ' + t);
+    });
+  }
+  $('go').onclick = function () {
+    var qz = window.qz;
+    if (dev) qz.hid.releaseDevice({vendorId: dev.vendorId, productId: dev.productId}).then(start, start); else start();
+  };
+  draw(); $('scan').focus();
+  var s = document.createElement('script'); s.src = QZ_JS;
+  s.onload = function () { sign(); start(); };
+  s.onerror = function () { say('Could not load QZ Tray\'s page code. Check the internet and reload.'); };
+  document.head.appendChild(s);
+})();
+</script>
+</body></html>
