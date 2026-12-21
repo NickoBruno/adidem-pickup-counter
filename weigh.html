@@ -219,16 +219,24 @@ input::placeholder { color: var(--faint); }
     var st = document.createElement('div'); st.className = 'ps' + (ok ? ' ok' : ''); st.textContent = status; c.appendChild(st);
     if (ok) { var nx = document.createElement('div'); nx.className = 'nx'; nx.textContent = 'Take it off, then put the next piece on and scan it.'; box.appendChild(nx); }
   }
-  function save(b, g) {
+  function save(b, g, again) {
     saved[b] = {g: g, at: Date.now()}; localStorage.setItem('adidemWeights', JSON.stringify(saved));
-    card(b, kgs(g) + ' saved', true);
-    pending = null; draw();
+    card(b, kgs(g) + (again ? ' saved (weight changed, updated)' : ' saved'), true);
+    pending = null; onScale = b; draw();
   }
+  // The scale says "steady" for a moment even while a piece is still being put down, so a weight only counts once it has
+  // held within 2 g for 1.5 seconds. While the saved piece stays on the scale, a new settled weight replaces the saved one
+  // (the number under the product always matches the scale). Taking it off (scale empty) ends that.
+  var onScale = null, hold = {g: null, since: 0}, HOLD_MS = 1500;
   function trySave() {
-    if (!pending || !now || now.status !== 4) return;
-    var g = Math.round(now.g);
-    if (g < 5) return;
-    save(pending, g);
+    if (!now) return;
+    var g = Math.round(now.g), t = Date.now();
+    if (now.status === 2 || g < 5) { hold.g = null; onScale = null; return; }
+    if (now.status !== 4) { hold.g = null; return; }
+    if (hold.g === null || Math.abs(g - hold.g) > 2) { hold = {g: g, since: t}; return; }
+    if (t - hold.since < HOLD_MS) return;
+    if (pending) { save(pending, g); return; }
+    if (onScale && saved[onScale] && Math.abs(saved[onScale].g - g) > 2) save(onScale, g, true);
   }
   // The scanner types the digits fast and may not press Enter, so a scan ends on Enter, Tab or a short pause.
   var idle = null;
@@ -236,7 +244,7 @@ input::placeholder { color: var(--faint); }
     clearTimeout(idle);
     var b = $('scan').value.trim(); $('scan').value = '';
     if (!b) return;
-    pending = b;
+    pending = b; hold.g = null;
     card(b, 'Waiting for a steady weight...', false);
     trySave();
   }
@@ -248,7 +256,7 @@ input::placeholder { color: var(--faint); }
       if (words.every(function (w) { return hay.indexOf(w) >= 0; })) out.push(b); });
     return out.sort(function (a, b) { var x = ITEMS[a], y = ITEMS[b]; return x[0].localeCompare(y[0]) || x[1].localeCompare(y[1], undefined, {numeric: true}); });
   }
-  function pick(b) { $('scan').value = ''; $('found').hidden = true; pending = b; card(b, 'Waiting for a steady weight...', false); trySave(); $('scan').focus(); }
+  function pick(b) { $('scan').value = ''; $('found').hidden = true; pending = b; hold.g = null; card(b, 'Waiting for a steady weight...', false); trySave(); $('scan').focus(); }
   function showFound() {
     var t = $('scan').value.trim(), box = $('found');
     if (!isName(t) || t.length < 2) { box.hidden = true; return; }
@@ -387,7 +395,7 @@ input::placeholder { color: var(--faint); }
       show(parse(d)); if (!live) { live = true; say('Scale connected', 'ok'); }
     }, function () { stop('Lost the scale. Is it on? Dymo scales switch off after a few minutes. Turn it on, then press Try again.'); });
   }
-  function stop(t) { clearInterval(timer); timer = null; now = null; live = false; say(t, 'bad'); $('go').hidden = false; $('w').textContent = '–'; $('st').textContent = ''; }
+  function stop(t) { clearInterval(timer); timer = null; now = null; hold.g = null; onScale = null; live = false; say(t, 'bad'); $('go').hidden = false; $('w').textContent = '–'; $('st').textContent = ''; }
   function start() {
     $('go').hidden = true; say('Connecting to the scale...');
     var qz = window.qz, open = qz.websocket.isActive() ? Promise.resolve() : qz.websocket.connect({retries: 0, delay: 0}), seen = '';
