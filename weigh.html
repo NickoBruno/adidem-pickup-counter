@@ -53,6 +53,11 @@ input::placeholder { color: var(--faint); }
 .ps { display: flex; gap: 10px; align-items: flex-start; margin: 14px 0 0; padding: 14px 16px; border-radius: 12px; background: var(--warn-soft); font-size: 17px; line-height: 24px; font-weight: 500; }
 .ps::before { content: ''; width: 8px; height: 8px; margin-top: 8px; border-radius: 50%; background: var(--warn); flex: none; }
 .ps.ok { background: var(--ok-soft); font-size: 20px; } .ps.ok::before { background: var(--ok); }
+#found { margin-top: 8px; padding: 4px 18px; border-radius: 16px; background: var(--panel); }
+#found[hidden] { display: none; }
+#found .it { width: 100%; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+#found .it:hover .t { text-decoration: underline; }
+#found .none { padding: 14px 0; font-size: 13px; color: var(--muted); }
 .nx { margin: 8px 2px 0; font-size: 13px; color: var(--muted); }
 #listbox { display: block; margin-top: 26px; }
 #listbox[hidden] { display: none; }
@@ -84,13 +89,14 @@ input::placeholder { color: var(--faint); }
      (localStorage) and copied to Claude, who updates the weights in Shopify after Nicko's OK (this page never writes to Shopify).
      Parcel: the live weight in lb/oz and kg, to type into ClickShip. Names come from weigh-items.js (refresh/weigh_items.py). -->
 <h1>Weigh</h1>
-<div class="how" id="how"><span><b>1</b>Put one piece on the scale</span><span><b>2</b>Scan its label</span><span><b>3</b>Send to Shopify</span></div>
+<div class="how" id="how"><span><b>1</b>Put one piece on the scale</span><span><b>2</b>Scan its label or type its name</span><span><b>3</b>Send to Shopify</span></div>
 <div class="seg"><button id="mP" class="on">Products</button><button id="mB">Parcel</button></div>
 <div class="scale"><div class="w" id="w">&ndash;</div><div class="s" id="st"></div></div>
 
 <div id="prod">
-  <div class="card" id="cur"><span class="c">Put one piece on the scale, folded in its bag as it ships, then scan its label.</span></div>
-  <input id="scan" placeholder="Scan the barcode" autocomplete="off" inputmode="none">
+  <div class="card" id="cur"><span class="c">Put one piece on the scale, folded in its bag as it ships, then scan its label. No label yet? Type its name and pick the colour and size.</span></div>
+  <input id="scan" placeholder="Scan the barcode, or type the item's name" autocomplete="off" spellcheck="false">
+  <div id="found" hidden></div>
   <div id="listbox" hidden>
     <div class="sec"><h2>Weighed</h2><span class="count" id="cnt"></span></div>
     <div id="list"></div>
@@ -111,7 +117,7 @@ input::placeholder { color: var(--faint); }
 <button class="btn" id="go" hidden>Try again</button>
 </div>
 
-<script src="weigh-items.js?v=3"></script>
+<script src="weigh-items.js?v=4"></script>
 <script>
 (function () {
   var QZ_JS = 'https://cdn.jsdelivr.net/npm/qz-tray@2.2.4/qz-tray.js';
@@ -123,6 +129,8 @@ input::placeholder { color: var(--faint); }
   var dev = null, timer = null, now = null, pending = null, live = false;
   var saved = JSON.parse(localStorage.getItem('adidemWeights') || '{}');   // barcode -> {g, at}
 
+  // Items with no barcode in Shopify are listed under "v" + their variant id (refresh/weigh_items.py).
+  function code(b) { return /^v\d+$/.test(b) ? 'no barcode' : b; }
   // ---- the list ----
   function photo(it) {
     var src = it && it[3] >= 0 ? (window.WEIGH_PHOTOS || [])[it[3]] : '';
@@ -140,7 +148,7 @@ input::placeholder { color: var(--faint); }
       row.className = 'it'; row.appendChild(photo(it));
       a.className = 't'; a.innerHTML = '<div></div><div class="h"></div>';
       a.firstChild.textContent = it ? it[0] + ' · ' + it[1] : 'Barcode ' + b;
-      a.lastChild.textContent = b + (it && it[2] ? ' · Shopify has ' + kgs(it[2]) : ' · no weight in Shopify yet');
+      a.lastChild.textContent = code(b) + (it && it[2] ? ' · Shopify has ' + kgs(it[2]) : ' · no weight in Shopify yet');
       n.className = 'q'; n.textContent = kgs(saved[b].g);
       row.appendChild(a); row.appendChild(n); t.appendChild(row);
     });
@@ -161,7 +169,7 @@ input::placeholder { color: var(--faint); }
       it[1].split(' / ').forEach(function (p) { var t = document.createElement('span'); t.textContent = p; v.appendChild(t); });
       c.appendChild(v);
       var w = document.createElement('div'); w.className = 'c'; w.style.marginTop = '6px';
-      w.textContent = b + ' \u00b7 ' + (it[2] ? 'Shopify has ' + kgs(it[2]) + ' now' : 'no weight in Shopify yet'); c.appendChild(w);
+      w.textContent = code(b) + ' \u00b7 ' + (it[2] ? 'Shopify has ' + kgs(it[2]) + ' now' : 'no weight in Shopify yet'); c.appendChild(w);
     }
     var st = document.createElement('div'); st.className = 'ps' + (ok ? ' ok' : ''); st.textContent = status; c.appendChild(st);
     if (ok) { var nx = document.createElement('div'); nx.className = 'nx'; nx.textContent = 'Take it off, then put the next piece on and scan it.'; box.appendChild(nx); }
@@ -187,8 +195,45 @@ input::placeholder { color: var(--faint); }
     card(b, 'Waiting for a steady weight...', false);
     trySave();
   }
-  $('scan').addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); scanned(); } });
-  $('scan').addEventListener('input', function () { clearTimeout(idle); if ($('scan').value.trim().length >= 6) idle = setTimeout(scanned, 350); });
+  // Typing a name (any letter in it) searches the list instead: every word must match the product or its colour / size.
+  var isName = function (t) { return /[a-z]/i.test(t); };
+  function search(t) {
+    var words = t.toLowerCase().split(/\s+/).filter(Boolean), out = [];
+    Object.keys(ITEMS).forEach(function (b) { var it = ITEMS[b], hay = (it[0] + ' ' + it[1]).toLowerCase();
+      if (words.every(function (w) { return hay.indexOf(w) >= 0; })) out.push(b); });
+    return out.sort(function (a, b) { var x = ITEMS[a], y = ITEMS[b]; return x[0].localeCompare(y[0]) || x[1].localeCompare(y[1], undefined, {numeric: true}); });
+  }
+  function pick(b) { $('scan').value = ''; $('found').hidden = true; pending = b; card(b, 'Waiting for a steady weight...', false); trySave(); $('scan').focus(); }
+  function showFound() {
+    var t = $('scan').value.trim(), box = $('found');
+    if (!isName(t) || t.length < 2) { box.hidden = true; return; }
+    var hits = search(t); box.textContent = ''; box.hidden = false;
+    if (!hits.length) { var n = document.createElement('div'); n.className = 'none'; n.textContent = 'Nothing called that. Try fewer words.'; box.appendChild(n); return; }
+    hits.slice(0, 30).forEach(function (b) {
+      var it = ITEMS[b], row = document.createElement('button'), a = document.createElement('div'), q = document.createElement('div');
+      row.type = 'button'; row.className = 'it'; row.appendChild(photo(it));
+      a.className = 't'; a.innerHTML = '<div></div><div class="h"></div>';
+      a.firstChild.textContent = it[0] + ' \u00b7 ' + it[1];
+      a.lastChild.textContent = code(b) + (saved[b] ? ' \u00b7 weighed today' : '');
+      q.className = 'q'; q.textContent = saved[b] ? kgs(saved[b].g) : '';
+      row.appendChild(a); row.appendChild(q); row.onclick = function () { pick(b); }; box.appendChild(row);
+    });
+    if (hits.length > 30) { var m = document.createElement('div'); m.className = 'none'; m.textContent = (hits.length - 30) + ' more: add the colour or size to narrow it down.'; box.appendChild(m); }
+  }
+  $('scan').addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { $('scan').value = ''; $('found').hidden = true; return; }
+    if (e.key !== 'Enter' && e.key !== 'Tab') return;
+    e.preventDefault();
+    var t = $('scan').value.trim();
+    if (isName(t) && !ITEMS[t]) { var hits = search(t); if (hits.length === 1) pick(hits[0]); else showFound(); return; }
+    scanned();
+  });
+  $('scan').addEventListener('input', function () {
+    clearTimeout(idle); var t = $('scan').value.trim();
+    if (isName(t) && !ITEMS[t]) { idle = setTimeout(showFound, 200); return; }
+    $('found').hidden = true;
+    if (t.length >= 6) idle = setTimeout(scanned, 350);
+  });
   document.addEventListener('click', function (e) { if (!$('prod').hidden && e.target.tagName !== 'BUTTON') $('scan').focus(); });
   // ---- Send to Shopify (inside Shopify admin only: Apps -> Adidem Weigh). A check screen first, then one call per product. ----
   var inShopify = typeof window.shopify !== 'undefined';
