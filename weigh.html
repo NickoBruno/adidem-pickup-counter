@@ -58,6 +58,12 @@ input::placeholder { color: var(--faint); }
 #found .it { width: 100%; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 #found .it:hover .t { text-decoration: underline; }
 #found .none { padding: 14px 0; font-size: 13px; color: var(--muted); }
+.go { display: inline-block; margin-top: 2px; color: var(--ink); font-size: 12px; font-weight: 500; text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 2px; }
+.go:hover { text-decoration-color: var(--ink); }
+#sentbox { margin-top: 26px; } #sentbox[hidden] { display: none; }
+#sent { padding: 4px 18px; border-radius: 16px; background: var(--panel); }
+.rm { flex: none; width: 34px; height: 34px; margin-right: -8px; border: 0; border-radius: 50%; background: none; color: var(--faint); font: 400 22px/1 var(--font-body); cursor: pointer; }
+.rm:hover { background: var(--fill); color: var(--bad); }
 .nx { margin: 8px 2px 0; font-size: 13px; color: var(--muted); }
 #listbox { display: block; margin-top: 26px; }
 #listbox[hidden] { display: none; }
@@ -109,6 +115,11 @@ input::placeholder { color: var(--faint); }
     <button class="btn" id="doit">Update weights</button>
     <button class="ghost" id="back">Back</button>
   </div>
+  <div id="sentbox" hidden>
+    <div class="sec"><h2>Sent to Shopify</h2><span class="count" id="scnt"></span></div>
+    <div id="sent"></div>
+    <button class="ghost" id="sclear">Clear this list</button>
+  </div>
 </div>
 <div id="parcel" hidden>
   <div class="card"><span class="c">Put the packed box on the scale. Type this weight into ClickShip:</span><div class="big2" id="lb">&ndash;</div><div class="c" id="kg"></div></div>
@@ -138,6 +149,38 @@ input::placeholder { color: var(--faint); }
     var im = document.createElement('img'); im.alt = ''; im.loading = 'lazy'; im.src = src + (src.indexOf('?') < 0 ? '?' : '&') + 'width=240';
     return im;
   }
+  // A link to the size in Shopify admin (new tab), to check the weight landed.
+  function shopLink(b, text) {
+    var it = ITEMS[b]; if (!it || !it[4] || !it[5]) return null;
+    var a = document.createElement('a'); a.className = 'go'; a.target = '_blank'; a.rel = 'noopener';
+    a.href = 'https://admin.shopify.com/store/adidem/products/' + it[5] + '/variants/' + it[4];
+    a.textContent = text || 'Open in Shopify \u2197'; a.onclick = function (e) { e.stopPropagation(); }; return a;
+  }
+  // What was sent stays listed (this computer only, newest first) with its Shopify link, until cleared.
+  var sent = JSON.parse(localStorage.getItem('adidemSent') || '{}');   // barcode -> {g, at}
+  function drawSent() {
+    var keys = Object.keys(sent).sort(function (a, b) { return sent[b].at - sent[a].at; });
+    $('sentbox').hidden = !keys.length; $('scnt').textContent = keys.length + (keys.length === 1 ? ' size' : ' sizes');
+    var t = $('sent'); t.textContent = '';
+    keys.forEach(function (b) {
+      var it = ITEMS[b], row = document.createElement('div'), a = document.createElement('div'), n = document.createElement('div');
+      row.className = 'it'; row.appendChild(photo(it));
+      a.className = 't'; a.innerHTML = '<div></div><div class="h"></div>';
+      a.firstChild.textContent = it ? it[0] + ' \u00b7 ' + it[1] : 'Barcode ' + b;
+      a.lastChild.textContent = 'Sent ' + new Date(sent[b].at).toLocaleString('en-CA', {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}) + ' \u00b7 ';
+      var l = shopLink(b, 'Check in Shopify \u2197'); if (l) a.lastChild.appendChild(l);
+      n.className = 'q'; n.textContent = kgs(sent[b].g);
+      row.appendChild(a); row.appendChild(n); t.appendChild(row);
+    });
+  }
+  $('sclear').onclick = function () { sent = {}; localStorage.removeItem('adidemSent'); drawSent(); };
+  // The × on a line takes that size off the list (it isn't sent and its weight is forgotten).
+  function drop(b) { delete saved[b]; localStorage.setItem('adidemWeights', JSON.stringify(saved)); }
+  function rmBtn(b, after) {
+    var x = document.createElement('button'); x.type = 'button'; x.className = 'rm'; x.textContent = '\u00d7';
+    x.title = 'Take off the list'; x.setAttribute('aria-label', 'Take ' + (ITEMS[b] ? ITEMS[b][0] + ' ' + ITEMS[b][1] : b) + ' off the list');
+    x.onclick = function () { drop(b); after(); }; return x;
+  }
   function draw() {
     var keys = Object.keys(saved).sort(function (a, b) { return saved[b].at - saved[a].at; });
     $('listbox').hidden = !keys.length;
@@ -148,9 +191,10 @@ input::placeholder { color: var(--faint); }
       row.className = 'it'; row.appendChild(photo(it));
       a.className = 't'; a.innerHTML = '<div></div><div class="h"></div>';
       a.firstChild.textContent = it ? it[0] + ' · ' + it[1] : 'Barcode ' + b;
-      a.lastChild.textContent = code(b) + (it && it[2] ? ' · Shopify has ' + kgs(it[2]) : ' · no weight in Shopify yet');
+      a.lastChild.textContent = code(b) + (it && it[2] ? ' · Shopify has ' + kgs(it[2]) : ' · no weight in Shopify yet') + ' · ';
+      var gl = shopLink(b); if (gl) a.lastChild.appendChild(gl);
       n.className = 'q'; n.textContent = kgs(saved[b].g);
-      row.appendChild(a); row.appendChild(n); t.appendChild(row);
+      row.appendChild(a); row.appendChild(n); row.appendChild(rmBtn(b, draw)); t.appendChild(row);
     });
   }
   // The piece on the scale, big: product name, then colour and size as tags, then what's happening.
@@ -169,7 +213,8 @@ input::placeholder { color: var(--faint); }
       it[1].split(' / ').forEach(function (p) { var t = document.createElement('span'); t.textContent = p; v.appendChild(t); });
       c.appendChild(v);
       var w = document.createElement('div'); w.className = 'c'; w.style.marginTop = '6px';
-      w.textContent = code(b) + ' \u00b7 ' + (it[2] ? 'Shopify has ' + kgs(it[2]) + ' now' : 'no weight in Shopify yet'); c.appendChild(w);
+      w.textContent = code(b) + ' \u00b7 ' + (it[2] ? 'Shopify has ' + kgs(it[2]) + ' now' : 'no weight in Shopify yet') + ' \u00b7 ';
+      var cl = shopLink(b); if (cl) w.appendChild(cl); c.appendChild(w);
     }
     var st = document.createElement('div'); st.className = 'ps' + (ok ? ' ok' : ''); st.textContent = status; c.appendChild(st);
     if (ok) { var nx = document.createElement('div'); nx.className = 'nx'; nx.textContent = 'Take it off, then put the next piece on and scan it.'; box.appendChild(nx); }
@@ -257,7 +302,9 @@ input::placeholder { color: var(--faint); }
       a.firstChild.textContent = it[0] + ' \u00b7 ' + it[1]; a.lastChild.textContent = it[2] ? 'Shopify has ' + kgs(it[2]) + ' now' : 'No weight in Shopify yet';
       n.className = 'q'; n.innerHTML = '<s></s><span></span>';
       n.firstChild.textContent = it[2] ? kgs(it[2]) : ''; n.lastChild.textContent = kgs(saved[b].g);
-      row.appendChild(a); row.appendChild(n); t.appendChild(row);
+      row.appendChild(a); row.appendChild(n);
+      row.appendChild(rmBtn(b, function () { if (sendable().length) $('send').onclick(); else { $('check').hidden = true; draw(); } }));
+      t.appendChild(row);
     });
     var skip = Object.keys(saved).length - keys.length;
     $('ccnt').textContent = keys.length + (keys.length === 1 ? ' size' : ' sizes') + (skip ? ' \u00b7 ' + skip + ' not in Shopify, left out' : '');
@@ -278,12 +325,14 @@ input::placeholder { color: var(--faint); }
         })}).then(function (d) {
           var e = d && d.productVariantsBulkUpdate && d.productVariantsBulkUpdate.userErrors || [];
           if (e.length) throw new Error(e[0].message);
-          bs.forEach(function (b) { ITEMS[b][2] = saved[b].g; delete saved[b]; done++; });
+          bs.forEach(function (b) { ITEMS[b][2] = saved[b].g; sent[b] = {g: saved[b].g, at: Date.now()}; delete saved[b]; done++; });
         }).catch(function (e) { bs.forEach(function (b) { bad.push(ITEMS[b][0] + ' ' + ITEMS[b][1]); }); window.lastErr = String((e && e.message) || e); });
       });
     }, Promise.resolve()).then(function () {
       localStorage.setItem('adidemWeights', JSON.stringify(saved));
-      $('check').hidden = true; draw();
+      var ks = Object.keys(sent).sort(function (a, b) { return sent[b].at - sent[a].at; }).slice(200); ks.forEach(function (k) { delete sent[k]; });
+      localStorage.setItem('adidemSent', JSON.stringify(sent));
+      $('check').hidden = true; draw(); drawSent();
       if (!bad.length) say('Updated ' + done + (done === 1 ? ' weight' : ' weights') + ' in Shopify.', 'ok');
       else say('Updated ' + done + '. Not updated (still in the list): ' + bad.join(', ') + ' \u2014 ' + window.lastErr, 'bad');
     });
@@ -364,7 +413,7 @@ input::placeholder { color: var(--faint); }
     var qz = window.qz;
     if (dev) qz.hid.releaseDevice({vendorId: dev.vendorId, productId: dev.productId}).then(start, start); else start();
   };
-  draw(); $('scan').focus();
+  draw(); drawSent(); $('scan').focus();
   var s = document.createElement('script'); s.src = QZ_JS;
   s.onload = function () { sign(); start(); };
   s.onerror = function () { say('Could not load QZ Tray\'s page code. Check the internet and reload.'); };
